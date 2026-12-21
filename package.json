@@ -8,6 +8,7 @@
     "build": "vite build && npm run build:server",
     "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js",
     "build:aspnet": "vite build && rm -rf aspnet/wwwroot && mkdir -p aspnet/wwwroot && cp -r dist/* aspnet/wwwroot/",
+    "build:aspnet48": "vite build && rm -rf aspnet48/assets aspnet48/src aspnet48/index.html && cp -r dist/* aspnet48/",
     "start": "node server.ts",
     "start:ihs": "NODE_ENV=production node server.js",
     "preview": "vite preview",
