@@ -1,0 +1,22 @@
+# IHS Telekom cPanel / Apache .htaccess Örneği
+# Node.js uygulamasının bulunduğu kök dizinde /data klasörüne ve .db dosyalarına
+# doğrudan web erişimini engeller ve istekleri Node.js uygulamasına yönlendirir.
+
+Options -Indexes
+
+# /data klasörü ve veritabanı dosyalarına doğrudan erişimi kesinlikle engelle
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^data(/.*)?$ - [F,L]
+  RewriteRule ^server(/.*)?$ - [F,L]
+</IfModule>
+
+<FilesMatch "\.(db|sqlite|sqlite3|tmp|env|log|secret)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

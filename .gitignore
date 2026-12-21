@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+secure_uploads/
+data/*.db
+data/*.tmp
+data/.session.secret
+data/uploads/

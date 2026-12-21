@@ -1,0 +1,6 @@
+{
+  "name": "DentaVera Dental Clinic",
+  "description": "Multilingual dental clinic platform with verified online appointment booking, encrypted panoramic X-ray and dental photo upload, and direct WhatsApp consultation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

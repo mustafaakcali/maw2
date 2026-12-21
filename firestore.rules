@@ -1,0 +1,197 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 120 && id.matches('^[^@/\\s]+@[^@/\\s]+\\.[^@/\\s]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'mustafa_akcali@yahoo.com';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isVerifiedUser() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+          exists(/databases/$(database)/documents/authorized_doctors/$(request.auth.token.email.lower()))
+        )
+      );
+    }
+
+    function isValidAttachmentId(item) {
+      return item is string && item.size() >= 1 && item.size() <= 64 && item.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAttachmentSummary(item) {
+      return item is string && item.size() >= 1 && item.size() <= 120;
+    }
+
+    function isValidAppointment(data) {
+      return data.ownerId is string &&
+        data.ownerId.size() >= 1 &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.patientName is string &&
+        data.patientName.size() >= 2 &&
+        data.patientName.size() <= 80 &&
+        data.patientEmail is string &&
+        data.patientEmail.size() >= 5 &&
+        data.patientEmail.size() <= 120 &&
+        data.patientEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.patientPhone is string &&
+        data.patientPhone.size() >= 7 &&
+        data.patientPhone.size() <= 25 &&
+        data.patientPhone.matches('^[+0-9\\s\\-()]{7,25}$') &&
+        data.preferredLanguage in ['tr', 'en', 'de', 'ar'] &&
+        data.treatmentType in ['implant', 'aesthetic', 'orthodontics', 'endodontics', 'checkup', 'emergency'] &&
+        data.preferredDate is string &&
+        data.preferredDate.size() == 10 &&
+        data.preferredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.preferredTime is string &&
+        data.preferredTime.size() == 5 &&
+        data.preferredTime.matches('^[0-9]{2}:[0-9]{2}$') &&
+        data.notes is string &&
+        data.notes.size() <= 1000 &&
+        data.attachmentIds is list &&
+        data.attachmentIds.size() <= 3 &&
+        (data.attachmentIds.size() < 1 || isValidAttachmentId(data.attachmentIds[0])) &&
+        (data.attachmentIds.size() < 2 || isValidAttachmentId(data.attachmentIds[1])) &&
+        (data.attachmentIds.size() < 3 || isValidAttachmentId(data.attachmentIds[2])) &&
+        data.attachmentSummary is list &&
+        data.attachmentSummary.size() <= 3 &&
+        (data.attachmentSummary.size() < 1 || isValidAttachmentSummary(data.attachmentSummary[0])) &&
+        (data.attachmentSummary.size() < 2 || isValidAttachmentSummary(data.attachmentSummary[1])) &&
+        (data.attachmentSummary.size() < 3 || isValidAttachmentSummary(data.attachmentSummary[2])) &&
+        data.status in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+        data.clinicNote is string &&
+        data.clinicNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedDoctor(data) {
+      return data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 120 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.displayName is string &&
+        data.displayName.size() >= 2 &&
+        data.displayName.size() <= 80 &&
+        data.roleTitle is string &&
+        data.roleTitle.size() >= 2 &&
+        data.roleTitle.size() <= 80 &&
+        data.addedBy is string &&
+        data.addedBy.size() >= 1 &&
+        data.addedBy.size() <= 128 &&
+        data.addedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isVerifiedUser() && isValidId(appointmentId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(appointmentId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'patientName', 'patientEmail', 'patientPhone',
+          'preferredLanguage', 'treatmentType', 'preferredDate', 'preferredTime',
+          'notes', 'attachmentIds', 'attachmentSummary', 'status', 'clinicNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'patientName', 'patientEmail', 'patientPhone',
+          'preferredLanguage', 'treatmentType', 'preferredDate', 'preferredTime',
+          'notes', 'attachmentIds', 'attachmentSummary', 'status', 'clinicNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidAppointment(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().clinicNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(appointmentId) &&
+        isValidAppointment(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'clinicNote', 'preferredDate', 'preferredTime', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (
+        request.auth.uid == adminId || isAdmin()
+      );
+      allow list, create, update, delete: if false;
+    }
+
+    match /authorized_doctors/{doctorEmail} {
+      allow get: if isVerifiedUser() && isValidEmailId(doctorEmail) && (
+        request.auth.token.email.lower() == doctorEmail || isAdmin()
+      );
+
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidEmailId(doctorEmail) &&
+        incoming().keys().hasAll(['email', 'displayName', 'roleTitle', 'addedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'displayName', 'roleTitle', 'addedBy', 'createdAt']) &&
+        isValidAuthorizedDoctor(incoming()) &&
+        incoming().email.lower() == doctorEmail &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidEmailId(doctorEmail) && doctorEmail != 'mustafa_akcali@yahoo.com';
+    }
+  }
+}
