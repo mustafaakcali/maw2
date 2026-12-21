@@ -42,17 +42,28 @@ public class ClinicApiHandler : IHttpHandler
 
         try
         {
-            ClinicStore.EnsureInitialized();
-
-            // GET /api/health
+            // GET /api/health (always responds with diagnostic JSON even if /data needs permissions)
             if (method == "GET" && route == "health")
             {
                 Dictionary<string, object> health = new Dictionary<string, object>();
-                health["status"] = "ok";
-                health["storage"] = "data-json";
-                WriteJson(res, 200, health);
+                try
+                {
+                    ClinicStore.EnsureInitialized();
+                    health["status"] = "ok";
+                    health["storage"] = "data-json";
+                    WriteJson(res, 200, health);
+                }
+                catch (Exception ex)
+                {
+                    health["status"] = "error";
+                    health["errorType"] = ex.GetType().Name;
+                    health["hint"] = "data/ klasorune yazma izni (Modify/Write) verilmis oldugundan emin olun.";
+                    WriteJson(res, 500, health);
+                }
                 return;
             }
+
+            ClinicStore.EnsureInitialized();
 
             // GET /api/hero-slides
             if (method == "GET" && route == "hero-slides")
