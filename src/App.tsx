@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Globe,
   MessageCircle,
   Stethoscope,
@@ -60,6 +61,7 @@ const LANGUAGES: Array<{ code: Language; label: string }> = [
 export default function App() {
   const [lang, setLang] = useState<Language>('tr');
   const [doctorSession, setDoctorSession] = useState<DoctorSession | null>(null);
+  const [doctorPortalView, setDoctorPortalView] = useState(false);
   const [doctorModalOpen, setDoctorModalOpen] = useState(false);
   const [doctorProfile, setDoctorProfile] = useState<DoctorProfile | null>(null);
   const [heroSlides, setHeroSlides] = useState<HeroSlideInfo[]>([]);
@@ -103,7 +105,8 @@ export default function App() {
 
   function handleDoctorLoginClick() {
     if (isDoctorSignedIn) {
-      document.getElementById('portal')?.scrollIntoView({ behavior: 'smooth' });
+      setDoctorPortalView(true);
+      window.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
     setDoctorModalOpen(true);
@@ -116,9 +119,14 @@ export default function App() {
   function handleLoginSuccess(session: DoctorSession) {
     setDoctorSession(session);
     setDoctorModalOpen(false);
-    setTimeout(() => {
-      document.getElementById('portal')?.scrollIntoView({ behavior: 'smooth' });
-    }, 100);
+    setDoctorPortalView(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function handleDoctorSignOut() {
+    setDoctorSession(null);
+    setDoctorPortalView(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   const displayDoctorName =
@@ -140,6 +148,44 @@ export default function App() {
     lang === 'tr' && doctorProfile?.clinicHours ? doctorProfile.clinicHours : t.footer.hours;
   const displayPhone =
     doctorProfile?.clinicPhone ? doctorProfile.clinicPhone : t.footer.phone;
+
+  if (doctorSession && doctorPortalView) {
+    return (
+      <ErrorBoundary>
+        <div id="top" dir={t.dir} className="min-h-screen bg-[#F8FAF9] text-slate-900">
+          <div className="bg-white border-b border-slate-200">
+            <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between gap-4">
+              <span className="text-sm font-semibold text-slate-900">
+                Dr. Öğr. Üyesi Muzaffer ASLAN · {t.portal.heading}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDoctorPortalView(false);
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Siteye Dön</span>
+              </button>
+            </div>
+          </div>
+
+          <main>
+            <DoctorPortal
+              t={t}
+              session={doctorSession}
+              heroSlides={heroSlides}
+              onSignOut={handleDoctorSignOut}
+              onProfileUpdated={(updated) => setDoctorProfile(updated)}
+              onHeroSlidesUpdated={(updated) => setHeroSlides(updated)}
+            />
+          </main>
+        </div>
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <ErrorBoundary>
@@ -302,18 +348,6 @@ export default function App() {
             whatsappNumber={doctorProfile?.whatsappNumber}
             resetKey={bookingResetKey}
           />
-
-          {/* Physician Portal (Visible to Signed-In Clinic Doctor) */}
-          {doctorSession && (
-            <DoctorPortal
-              t={t}
-              session={doctorSession}
-              heroSlides={heroSlides}
-              onSignOut={() => setDoctorSession(null)}
-              onProfileUpdated={(updated) => setDoctorProfile(updated)}
-              onHeroSlidesUpdated={(updated) => setHeroSlides(updated)}
-            />
-          )}
         </main>
 
         {/* Quiet Footer */}

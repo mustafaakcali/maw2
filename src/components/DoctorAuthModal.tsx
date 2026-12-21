@@ -30,6 +30,9 @@ export function DoctorAuthModal({
     if (!open) return;
     let active = true;
     setAuthError(null);
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
     setCheckingStatus(true);
 
     fetch('/api/auth/status')
@@ -40,7 +43,6 @@ export function DoctorAuthModal({
         setNeedsBootstrap(boot);
         if (data.primaryEmail) {
           setPrimaryEmail(data.primaryEmail);
-          setEmail((prev) => prev || data.primaryEmail || '');
         }
       })
       .catch(() => {
@@ -119,6 +121,7 @@ export function DoctorAuthModal({
         setAuthError(data.error || t.doctorAuth.invalidCredentials);
         return;
       }
+      setEmail('');
       setPassword('');
       onLoginSuccess({ token: data.token, user: data.user });
     } catch {
@@ -225,6 +228,7 @@ export function DoctorAuthModal({
                 id="doctorLoginEmail"
                 type="email"
                 required
+                autoComplete="off"
                 maxLength={120}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

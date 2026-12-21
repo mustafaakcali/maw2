@@ -328,7 +328,7 @@ export function DoctorPortal({
   }
 
   return (
-    <section id="portal" className="py-20 bg-[#F8FAF9] border-t border-slate-200">
+    <section id="portal" className="py-10 sm:py-12 bg-[#F8FAF9]">
       <div className="max-w-6xl mx-auto px-6 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -338,7 +338,6 @@ export function DoctorPortal({
             <h2 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">
               {t.portal.heading}
             </h2>
-            <p className="mt-2 text-sm text-slate-600">{t.portal.subheading}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start">
