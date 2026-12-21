@@ -120,7 +120,8 @@ export function DoctorPortal({
 
   async function handleSaveAppointment(appt: AppointmentRecord) {
     const nextStatus = draftStatuses[appt.id] ?? appt.status;
-    const nextNote = (draftNotes[appt.id] ?? appt.clinicNote ?? '').trim().slice(0, 1000);
+    const typedNote = (draftNotes[appt.id] ?? '').trim().slice(0, 1000);
+    const nextNote = typedNote || appt.clinicNote || '';
 
     try {
       const res = await fetch(`/api/doctor/appointments/${encodeURIComponent(appt.id)}`, {
@@ -141,6 +142,9 @@ export function DoctorPortal({
         setAppointments((prev) =>
           prev.map((row) => (row.id === appt.id ? payload.appointment! : row)),
         );
+        if (typedNote) {
+          setDraftNotes((prev) => ({ ...prev, [appt.id]: '' }));
+        }
         setSavedId(appt.id);
         setTimeout(() => setSavedId((curr) => (curr === appt.id ? null : curr)), 2500);
       }
@@ -151,7 +155,7 @@ export function DoctorPortal({
 
   async function handleSendReply(appt: AppointmentRecord) {
     const nextStatus = draftStatuses[appt.id] ?? appt.status;
-    const message = (draftNotes[appt.id] ?? appt.clinicNote ?? '').trim().slice(0, 1000);
+    const message = (draftNotes[appt.id] ?? '').trim().slice(0, 1000);
 
     if (!message) {
       setReplyFeedback((prev) => ({
@@ -192,6 +196,7 @@ export function DoctorPortal({
       }
 
       if (res.ok && payload.emailSent) {
+        setDraftNotes((prev) => ({ ...prev, [appt.id]: '' }));
         setReplyFeedback((prev) => ({
           ...prev,
           [appt.id]: {
@@ -429,7 +434,7 @@ export function DoctorPortal({
               <div className="grid grid-cols-1 gap-4">
                 {filtered.map((appt) => {
                   const currentStatus = draftStatuses[appt.id] ?? appt.status;
-                  const currentNote = draftNotes[appt.id] ?? appt.clinicNote ?? '';
+                  const currentNote = draftNotes[appt.id] ?? '';
                   return (
                     <article
                       key={appt.id}
@@ -500,10 +505,24 @@ export function DoctorPortal({
                         </div>
                       </div>
 
-                      {appt.notes && (
-                        <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3">
-                          {appt.notes}
-                        </p>
+                      {(appt.notes || appt.clinicNote) && (
+                        <div className="space-y-2">
+                          {appt.notes && (
+                            <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3 whitespace-pre-line">
+                              {appt.notes}
+                            </p>
+                          )}
+                          {appt.clinicNote && (
+                            <div className="bg-teal-50/70 border border-teal-200 rounded-lg p-3">
+                              <p className="text-[11px] font-semibold text-[#0F5C54] mb-1">
+                                {t.portal.doctorReplyLabel}
+                              </p>
+                              <p className="text-sm text-slate-800 whitespace-pre-line">
+                                {appt.clinicNote}
+                              </p>
+                            </div>
+                          )}
+                        </div>
                       )}
 
                       {appt.attachments && appt.attachments.length > 0 && (

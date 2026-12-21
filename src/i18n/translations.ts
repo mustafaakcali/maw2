@@ -134,6 +134,7 @@ export interface TranslationPack {
     sendReply: string;
     sendingReply: string;
     replySentLabel: string;
+    doctorReplyLabel: string;
     replyEmptyError: string;
     replySendError: string;
     deleteAppointment: string;
@@ -407,6 +408,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       sendReply: 'Gönder',
       sendingReply: 'Gönderiliyor...',
       replySentLabel: 'E-posta gönderildi',
+      doctorReplyLabel: 'Hekim Yanıtı',
       replyEmptyError: 'Lütfen önce yanıt mesajınızı yazın.',
       replySendError: 'E-posta gönderilemedi.',
       deleteAppointment: 'Kaydı Sil',
@@ -692,6 +694,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       sendReply: 'Send',
       sendingReply: 'Sending...',
       replySentLabel: 'Email sent',
+      doctorReplyLabel: 'Doctor Reply',
       replyEmptyError: 'Please enter a reply message first.',
       replySendError: 'Unable to send email.',
       deleteAppointment: 'Delete',
@@ -977,6 +980,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       sendReply: 'Senden',
       sendingReply: 'Wird gesendet...',
       replySentLabel: 'E-Mail gesendet',
+      doctorReplyLabel: 'Antwort des Arztes',
       replyEmptyError: 'Bitte geben Sie zuerst eine Antwort ein.',
       replySendError: 'E-Mail konnte nicht gesendet werden.',
       deleteAppointment: 'Löschen',
@@ -1255,6 +1259,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       sendReply: 'إرسال',
       sendingReply: 'جارٍ الإرسال...',
       replySentLabel: 'تم إرسال البريد الإلكتروني',
+      doctorReplyLabel: 'رد الطبيب',
       replyEmptyError: 'يرجى كتابة نص الرد أولاً.',
       replySendError: 'تعذر إرسال البريد الإلكتروني.',
       deleteAppointment: 'حذف',
