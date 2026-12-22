@@ -13,9 +13,10 @@ interface HeroSlideshowProps {
   slides: HeroSlideInfo[];
   altBase: string;
   fallbackLabel: string;
+  heightPx?: number | null;
 }
 
-export function HeroSlideshow({ slides, altBase, fallbackLabel }: HeroSlideshowProps) {
+export function HeroSlideshow({ slides, altBase, fallbackLabel, heightPx }: HeroSlideshowProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
@@ -60,7 +61,8 @@ export function HeroSlideshow({ slides, altBase, fallbackLabel }: HeroSlideshowP
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative w-full h-[320px] sm:h-[420px] lg:h-[540px] overflow-hidden border-y border-slate-200 bg-slate-100 group"
+      style={heightPx ? { height: `${heightPx}px` } : undefined}
+      className="relative w-full h-[220px] sm:h-[240px] lg:h-[260px] overflow-hidden border-y border-slate-200 bg-slate-100 group"
     >
       {resolvedSlides.map((slide, index) => {
         const isActive = index === activeIndex;
