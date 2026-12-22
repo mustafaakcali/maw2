@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Globe,
@@ -66,25 +66,6 @@ export default function App() {
   const [doctorProfile, setDoctorProfile] = useState<DoctorProfile | null>(null);
   const [heroSlides, setHeroSlides] = useState<HeroSlideInfo[]>([]);
   const [bookingResetKey, setBookingResetKey] = useState(0);
-  const heroIntroRef = useRef<HTMLDivElement | null>(null);
-  const [heroSlideHeight, setHeroSlideHeight] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = heroIntroRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-
-    const updateHeight = () => {
-      const next = Math.round(el.getBoundingClientRect().height);
-      if (next >= 140) {
-        setHeroSlideHeight(next);
-      }
-    };
-
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [doctorSession, doctorPortalView]);
 
   useEffect(() => {
     let active = true;
@@ -245,14 +226,15 @@ export default function App() {
               </div>
             </div>
 
-            <HeroSlideshow
-              slides={heroSlides}
-              altBase="Dr. Muzaffer Aslan Clinic"
-              fallbackLabel="Dr. Muzaffer Aslan Clinic"
-              heightPx={heroSlideHeight}
-            />
+            <div className="w-full px-4 sm:px-6">
+              <HeroSlideshow
+                slides={heroSlides}
+                altBase="Dr. Muzaffer Aslan Clinic"
+                fallbackLabel="Dr. Muzaffer Aslan Clinic"
+              />
+            </div>
 
-            <div ref={heroIntroRef} className="w-full px-4 sm:px-6 pt-10 lg:pt-12">
+            <div className="w-full px-4 sm:px-6 pt-10 lg:pt-12">
               <div className="mx-auto text-center">
                 <h1 className="w-full text-5xl leading-[1.15] font-semibold tracking-tight text-slate-900">
                   {t.hero.title}
