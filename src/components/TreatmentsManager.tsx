@@ -58,6 +58,26 @@ export function TreatmentsManager({
     }));
   }
 
+  async function parseTreatmentsResponse(res: Response): Promise<{
+    treatments?: TreatmentItemRecord[];
+    error?: string;
+  }> {
+    const rawText = await res.text();
+    if (!rawText) {
+      return {};
+    }
+    try {
+      return JSON.parse(rawText) as {
+        treatments?: TreatmentItemRecord[];
+        error?: string;
+      };
+    } catch {
+      return {
+        error: `${t.portal.treatmentSaveError} (HTTP ${res.status})`,
+      };
+    }
+  }
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -94,12 +114,11 @@ export function TreatmentsManager({
         onUnauthorized();
         return;
       }
-      const payload = (await res.json()) as {
-        treatments?: TreatmentItemRecord[];
-        error?: string;
-      };
+      const payload = await parseTreatmentsResponse(res);
       if (!res.ok || !payload.treatments) {
-        setFormError(payload.error || t.portal.treatmentSaveError);
+        setFormError(
+          payload.error || `${t.portal.treatmentSaveError} (HTTP ${res.status})`,
+        );
         return;
       }
       onTreatmentsUpdated(payload.treatments);
@@ -129,32 +148,33 @@ export function TreatmentsManager({
 
     setSavingId(item.id);
     try {
-      const res = await fetch(`/api/doctor/treatments/${encodeURIComponent(item.id)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Clinic-Session': sessionToken,
+      const res = await fetch(
+        `/api/doctor/treatments/${encodeURIComponent(item.id)}/update`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Clinic-Session': sessionToken,
+          },
+          body: JSON.stringify({
+            sortOrder: Number.isFinite(draft.sortOrder) ? draft.sortOrder : item.sortOrder,
+            codeLabel: draft.codeLabel.trim(),
+            title: draft.title.trim(),
+            duration: item.duration || '',
+            description: draft.description.trim(),
+          }),
         },
-        body: JSON.stringify({
-          sortOrder: Number.isFinite(draft.sortOrder) ? draft.sortOrder : item.sortOrder,
-          codeLabel: draft.codeLabel.trim(),
-          title: draft.title.trim(),
-          duration: item.duration || '',
-          description: draft.description.trim(),
-        }),
-      });
+      );
       if (res.status === 401) {
         onUnauthorized();
         return;
       }
-      const payload = (await res.json()) as {
-        treatments?: TreatmentItemRecord[];
-        error?: string;
-      };
+      const payload = await parseTreatmentsResponse(res);
       if (!res.ok || !payload.treatments) {
         setRowErrors((prev) => ({
           ...prev,
-          [item.id]: payload.error || t.portal.treatmentSaveError,
+          [item.id]:
+            payload.error || `${t.portal.treatmentSaveError} (HTTP ${res.status})`,
         }));
         return;
       }
@@ -179,22 +199,22 @@ export function TreatmentsManager({
   async function handleDelete(id: string) {
     setRowErrors((prev) => ({ ...prev, [id]: undefined }));
     try {
-      const res = await fetch(`/api/doctor/treatments/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { 'X-Clinic-Session': sessionToken },
-      });
+      const res = await fetch(
+        `/api/doctor/treatments/${encodeURIComponent(id)}/delete`,
+        {
+          method: 'POST',
+          headers: { 'X-Clinic-Session': sessionToken },
+        },
+      );
       if (res.status === 401) {
         onUnauthorized();
         return;
       }
-      const payload = (await res.json()) as {
-        treatments?: TreatmentItemRecord[];
-        error?: string;
-      };
+      const payload = await parseTreatmentsResponse(res);
       if (!res.ok || !payload.treatments) {
         setRowErrors((prev) => ({
           ...prev,
-          [id]: payload.error || t.portal.treatmentSaveError,
+          [id]: payload.error || `${t.portal.treatmentSaveError} (HTTP ${res.status})`,
         }));
         return;
       }

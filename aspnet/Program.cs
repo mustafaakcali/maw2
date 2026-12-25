@@ -865,7 +865,7 @@ api.MapPost("/doctor/treatments", (JsonElement body, HttpRequest req, DatabaseSe
     return Results.Json(new { treatment = SerializeTreatment(created), treatments = db.ListTreatments().Select(SerializeTreatment) }, statusCode: StatusCodes.Status201Created);
 });
 
-api.MapPut("/doctor/treatments/{id}", (string id, JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
+IResult HandleUpdateTreatment(string id, JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec)
 {
     var doctor = AuthenticateDoctor(req, db, sec);
     if (doctor is null) return UnauthorizedDoctor(req);
@@ -888,9 +888,12 @@ api.MapPut("/doctor/treatments/{id}", (string id, JsonElement body, HttpRequest 
     var updated = db.UpdateTreatment(id, sortOrder, codeLabel, title, duration, description);
     if (updated is null) return Results.NotFound(new { error = "Tedavi kaydı bulunamadı." });
     return Results.Ok(new { treatment = SerializeTreatment(updated), treatments = db.ListTreatments().Select(SerializeTreatment) });
-});
+}
 
-api.MapDelete("/doctor/treatments/{id}", (string id, HttpRequest req, DatabaseService db, SecurityService sec) =>
+api.MapPut("/doctor/treatments/{id}", HandleUpdateTreatment);
+api.MapPost("/doctor/treatments/{id}/update", HandleUpdateTreatment);
+
+IResult HandleDeleteTreatment(string id, HttpRequest req, DatabaseService db, SecurityService sec)
 {
     var doctor = AuthenticateDoctor(req, db, sec);
     if (doctor is null) return UnauthorizedDoctor(req);
@@ -899,7 +902,10 @@ api.MapDelete("/doctor/treatments/{id}", (string id, HttpRequest req, DatabaseSe
 
     if (!db.DeleteTreatment(id)) return Results.NotFound(new { error = "Tedavi kaydı bulunamadı." });
     return Results.Ok(new { deleted = true, treatments = db.ListTreatments().Select(SerializeTreatment) });
-});
+}
+
+api.MapDelete("/doctor/treatments/{id}", HandleDeleteTreatment);
+api.MapPost("/doctor/treatments/{id}/delete", HandleDeleteTreatment);
 
 api.MapGet("/doctor/users", (HttpRequest req, DatabaseService db, SecurityService sec) =>
 {

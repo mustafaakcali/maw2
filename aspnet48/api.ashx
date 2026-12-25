@@ -879,8 +879,9 @@ public class ClinicApiHandler : IHttpHandler
                 return;
             }
 
-            // PUT /api/doctor/treatments/{id}
-            if (method == "PUT" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "treatments")
+            // PUT /api/doctor/treatments/{id} or POST /api/doctor/treatments/{id}/update
+            if ((method == "PUT" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "treatments") ||
+                (method == "POST" && segs.Length == 4 && segs[0] == "doctor" && segs[1] == "treatments" && segs[3] == "update"))
             {
                 if (!RequireAdmin(req, res))
                 {
@@ -913,8 +914,9 @@ public class ClinicApiHandler : IHttpHandler
                 return;
             }
 
-            // DELETE /api/doctor/treatments/{id}
-            if (method == "DELETE" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "treatments")
+            // DELETE /api/doctor/treatments/{id} or POST /api/doctor/treatments/{id}/delete
+            if ((method == "DELETE" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "treatments") ||
+                (method == "POST" && segs.Length == 4 && segs[0] == "doctor" && segs[1] == "treatments" && segs[3] == "delete"))
             {
                 if (!RequireAdmin(req, res))
                 {

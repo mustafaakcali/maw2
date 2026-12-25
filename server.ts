@@ -1329,7 +1329,7 @@ async function startServer() {
     });
   });
 
-  app.put('/api/doctor/treatments/:id', requireAdminSession, (req: ClinicRequest, res: Response) => {
+  const handleUpdateTreatment = (req: ClinicRequest, res: Response) => {
     const rawId = req.params.id;
     const id = Array.isArray(rawId) ? rawId[0] : rawId;
     const body = req.body as Record<string, unknown>;
@@ -1360,9 +1360,12 @@ async function startServer() {
       treatment: serializeTreatment(updated),
       treatments: listTreatments().map(serializeTreatment),
     });
-  });
+  };
 
-  app.delete('/api/doctor/treatments/:id', requireAdminSession, (req: ClinicRequest, res: Response) => {
+  app.put('/api/doctor/treatments/:id', requireAdminSession, handleUpdateTreatment);
+  app.post('/api/doctor/treatments/:id/update', requireAdminSession, handleUpdateTreatment);
+
+  const handleDeleteTreatment = (req: ClinicRequest, res: Response) => {
     const rawId = req.params.id;
     const id = Array.isArray(rawId) ? rawId[0] : rawId;
     if (!id) {
@@ -1378,7 +1381,10 @@ async function startServer() {
       deleted: true,
       treatments: listTreatments().map(serializeTreatment),
     });
-  });
+  };
+
+  app.delete('/api/doctor/treatments/:id', requireAdminSession, handleDeleteTreatment);
+  app.post('/api/doctor/treatments/:id/delete', requireAdminSession, handleDeleteTreatment);
 
   app.get('/api/doctor/users', requireAdminSession, (_req: ClinicRequest, res: Response) => {
     const users = listAuthorizedUsers().map(serializeDoctorUser);
