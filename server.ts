@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import multer from 'multer';
 import path from 'path';
 import {
+  type AccessRole,
   type AppointmentRow,
   type AttachmentRow,
   type AuthorizedUserRow,
@@ -15,11 +16,13 @@ import {
   cancelAppointmentByPatient,
   createAppointmentRecord,
   createAuthorizedUser,
+  createTreatment,
   DATA_ROOT,
   deleteAppointmentAndAttachments,
   deleteAttachmentRecord,
   deleteAuthorizedUser,
   deleteHeroSlide,
+  deleteTreatment,
   type DoctorProfileRow,
   getAppointmentById,
   getAppointmentByTracking,
@@ -34,11 +37,15 @@ import {
   listAttachmentsForAppointment,
   listAuthorizedUsers,
   listHeroSlides,
+  listTreatments,
   needsPrimaryBootstrap,
   PRIMARY_ADMIN_EMAIL,
   saveAttachmentRecord,
+  type TreatmentRow,
   updateAppointmentByDoctor,
+  updateAuthorizedUserRole,
   updateDoctorProfile,
+  updateTreatment,
   UPLOADS_ROOT,
   upsertHeroSlide,
   verifyPassword,
@@ -57,6 +64,7 @@ interface DoctorSessionPayload {
   email: string;
   displayName: string;
   roleTitle: string;
+  accessRole: AccessRole;
   isPrimaryAdmin: boolean;
   exp: number;
 }
@@ -113,12 +121,18 @@ function verifyHmacToken<T>(token: string): T | null {
   }
 }
 
+function resolveAccessRole(user: Omit<AuthorizedUserRow, 'password_hash'>): AccessRole {
+  if (user.is_primary_admin === 1) return 'admin';
+  return user.access_role === 'user' ? 'user' : 'admin';
+}
+
 function issueDoctorSession(user: AuthorizedUserRow): string {
   const payload: DoctorSessionPayload = {
     uid: user.id,
     email: user.email,
     displayName: user.display_name,
     roleTitle: user.role_title,
+    accessRole: resolveAccessRole(user),
     isPrimaryAdmin: user.is_primary_admin === 1,
     exp: Date.now() + TOKEN_TTL_MS,
   };
@@ -273,14 +287,46 @@ function requireDoctorSession(req: ClinicRequest, res: Response, next: NextFunct
   next();
 }
 
+function requireAdminSession(req: ClinicRequest, res: Response, next: NextFunction): void {
+  const token = extractSessionToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Doctor session token required.' });
+    return;
+  }
+  const user = authenticateDoctorToken(token);
+  if (!user) {
+    res.status(401).json({ error: 'Invalid or expired doctor session.' });
+    return;
+  }
+  if (resolveAccessRole(user) !== 'admin') {
+    res.status(403).json({ error: 'Bu işlem için yönetici yetkisi gereklidir.' });
+    return;
+  }
+  req.doctorUser = user;
+  next();
+}
+
 function serializeDoctorUser(user: Omit<AuthorizedUserRow, 'password_hash'>) {
   return {
     id: user.id,
     email: user.email,
     displayName: user.display_name,
     roleTitle: user.role_title,
+    accessRole: resolveAccessRole(user),
     isPrimaryAdmin: user.is_primary_admin === 1,
     createdAt: user.created_at,
+  };
+}
+
+function serializeTreatment(row: TreatmentRow) {
+  return {
+    id: row.id,
+    sortOrder: row.sort_order,
+    codeLabel: row.code_label,
+    title: row.title,
+    duration: row.duration,
+    description: row.description,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -474,9 +520,18 @@ async function startServer() {
   app.get('/api/clinic/public', (_req, res) => {
     try {
       const profile = getDoctorProfile();
-      res.json({ profile: serializeProfile(profile) });
+      const treatments = listTreatments().map(serializeTreatment);
+      res.json({ profile: serializeProfile(profile), treatments });
     } catch {
       res.status(500).json({ error: 'Unable to load clinic profile.' });
+    }
+  });
+
+  app.get('/api/treatments', (_req, res) => {
+    try {
+      res.json({ treatments: listTreatments().map(serializeTreatment) });
+    } catch {
+      res.status(500).json({ error: 'Unable to load treatments.' });
     }
   });
 
@@ -1066,12 +1121,12 @@ async function startServer() {
     res.json({ deleted: true });
   });
 
-  app.get('/api/doctor/profile', requireDoctorSession, (_req: ClinicRequest, res: Response) => {
+  app.get('/api/doctor/profile', requireAdminSession, (_req: ClinicRequest, res: Response) => {
     const profile = getDoctorProfile();
     res.json({ profile: serializeProfile(profile) });
   });
 
-  app.put('/api/doctor/profile', requireDoctorSession, (req: ClinicRequest, res: Response) => {
+  app.put('/api/doctor/profile', requireAdminSession, (req: ClinicRequest, res: Response) => {
     const body = req.body as Record<string, unknown>;
     const fullName = typeof body.fullName === 'string' ? body.fullName.trim().slice(0, 100) : '';
     const roleTitle = typeof body.roleTitle === 'string' ? body.roleTitle.trim().slice(0, 120) : '';
@@ -1171,7 +1226,7 @@ async function startServer() {
   app.post(
     '/api/doctor/hero-slides/:slot',
     uploadLimiter,
-    requireDoctorSession,
+    requireAdminSession,
     (req: Request, res: Response, next: NextFunction) => {
       uploadMiddleware.single('file')(req, res, (err: unknown) => {
         if (err instanceof multer.MulterError) {
@@ -1203,7 +1258,7 @@ async function startServer() {
   app.post(
     '/api/doctor/hero-slides-json/:slot',
     uploadLimiter,
-    requireDoctorSession,
+    requireAdminSession,
     (req: Request, res: Response) => {
       const rawSlot = Array.isArray(req.params.slot) ? req.params.slot[0] : req.params.slot;
       const slot = Number(rawSlot);
@@ -1222,7 +1277,7 @@ async function startServer() {
 
   app.delete(
     '/api/doctor/hero-slides/:slot',
-    requireDoctorSession,
+    requireAdminSession,
     (req: Request, res: Response) => {
       const rawSlot = Array.isArray(req.params.slot) ? req.params.slot[0] : req.params.slot;
       const slot = Number(rawSlot);
@@ -1243,17 +1298,100 @@ async function startServer() {
     },
   );
 
-  app.get('/api/doctor/users', requireDoctorSession, (_req: ClinicRequest, res: Response) => {
+  app.get('/api/doctor/treatments', requireAdminSession, (_req: ClinicRequest, res: Response) => {
+    res.json({ treatments: listTreatments().map(serializeTreatment) });
+  });
+
+  app.post('/api/doctor/treatments', requireAdminSession, (req: ClinicRequest, res: Response) => {
+    const body = req.body as Record<string, unknown>;
+    const rawSort = Number(body.sortOrder);
+    const sortOrder = Number.isFinite(rawSort) && rawSort >= 0 && rawSort <= 999 ? Math.round(rawSort) : listTreatments().length + 1;
+    const codeLabel = typeof body.codeLabel === 'string' ? body.codeLabel.trim().slice(0, 12) : `${String(sortOrder).padStart(2, '0')}.`;
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+    const duration = typeof body.duration === 'string' ? body.duration.trim().slice(0, 60) : '';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 600) : '';
+
+    if (title.length < 2 || description.length < 5) {
+      res.status(400).json({ error: 'Tedavi başlığı (en az 2 karakter) ve açıklaması (en az 5 karakter) zorunludur.' });
+      return;
+    }
+
+    const created = createTreatment({
+      sortOrder,
+      codeLabel: codeLabel || `${String(sortOrder).padStart(2, '0')}.`,
+      title,
+      duration,
+      description,
+    });
+    res.status(201).json({
+      treatment: serializeTreatment(created),
+      treatments: listTreatments().map(serializeTreatment),
+    });
+  });
+
+  app.put('/api/doctor/treatments/:id', requireAdminSession, (req: ClinicRequest, res: Response) => {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    const body = req.body as Record<string, unknown>;
+    const rawSort = Number(body.sortOrder);
+    const sortOrder = Number.isFinite(rawSort) && rawSort >= 0 && rawSort <= 999 ? Math.round(rawSort) : 1;
+    const codeLabel = typeof body.codeLabel === 'string' ? body.codeLabel.trim().slice(0, 12) : '';
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+    const duration = typeof body.duration === 'string' ? body.duration.trim().slice(0, 60) : '';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 600) : '';
+
+    if (!id || title.length < 2 || description.length < 5) {
+      res.status(400).json({ error: 'Tedavi başlığı (en az 2 karakter) ve açıklaması (en az 5 karakter) zorunludur.' });
+      return;
+    }
+
+    const updated = updateTreatment(id, {
+      sortOrder,
+      codeLabel: codeLabel || `${String(sortOrder).padStart(2, '0')}.`,
+      title,
+      duration,
+      description,
+    });
+    if (!updated) {
+      res.status(404).json({ error: 'Tedavi kaydı bulunamadı.' });
+      return;
+    }
+    res.json({
+      treatment: serializeTreatment(updated),
+      treatments: listTreatments().map(serializeTreatment),
+    });
+  });
+
+  app.delete('/api/doctor/treatments/:id', requireAdminSession, (req: ClinicRequest, res: Response) => {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    if (!id) {
+      res.status(400).json({ error: 'Geçersiz tedavi kimliği.' });
+      return;
+    }
+    const deleted = deleteTreatment(id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Tedavi kaydı bulunamadı.' });
+      return;
+    }
+    res.json({
+      deleted: true,
+      treatments: listTreatments().map(serializeTreatment),
+    });
+  });
+
+  app.get('/api/doctor/users', requireAdminSession, (_req: ClinicRequest, res: Response) => {
     const users = listAuthorizedUsers().map(serializeDoctorUser);
     res.json({ users });
   });
 
-  app.post('/api/doctor/users', requireDoctorSession, (req: ClinicRequest, res: Response) => {
+  app.post('/api/doctor/users', requireAdminSession, (req: ClinicRequest, res: Response) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const displayName =
       typeof req.body?.displayName === 'string' ? req.body.displayName.trim().slice(0, 80) : '';
     const roleTitle =
       typeof req.body?.roleTitle === 'string' ? req.body.roleTitle.trim().slice(0, 80) : '';
+    const accessRole: AccessRole = req.body?.accessRole === 'admin' ? 'admin' : 'user';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     if (
@@ -1275,6 +1413,7 @@ async function startServer() {
         email,
         displayName,
         roleTitle,
+        accessRole,
         password,
       });
       res.status(201).json({ user: serializeDoctorUser(created) });
@@ -1284,7 +1423,33 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/doctor/users/:id', requireDoctorSession, (req: ClinicRequest, res: Response) => {
+  app.patch('/api/doctor/users/:id', requireAdminSession, (req: ClinicRequest, res: Response) => {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    const accessRole: AccessRole | null =
+      req.body?.accessRole === 'admin'
+        ? 'admin'
+        : req.body?.accessRole === 'user'
+          ? 'user'
+          : null;
+
+    if (!id || !accessRole) {
+      res.status(400).json({ error: 'Geçerli bir kullanıcı kimliği ve yetki türü gereklidir.' });
+      return;
+    }
+    if (req.doctorUser?.id === id) {
+      res.status(400).json({ error: 'Kendi aktif oturumunuzun yetkisini değiştiremezsiniz.' });
+      return;
+    }
+    const updated = updateAuthorizedUserRole(id, accessRole);
+    if (!updated) {
+      res.status(400).json({ error: 'Ana yöneticinin yetkisi değiştirilemez veya kullanıcı bulunamadı.' });
+      return;
+    }
+    res.json({ user: serializeDoctorUser(updated) });
+  });
+
+  app.delete('/api/doctor/users/:id', requireAdminSession, (req: ClinicRequest, res: Response) => {
     const rawId = req.params.id;
     const id = Array.isArray(rawId) ? rawId[0] : rawId;
     if (!id) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Globe,
@@ -13,7 +13,13 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HeroSlideshow } from './components/HeroSlideshow';
 import { buildWhatsAppUrl, WhatsAppWidget } from './components/WhatsAppWidget';
 import { TRANSLATIONS } from './i18n/translations';
-import { DoctorProfile, DoctorSession, HeroSlideInfo, Language } from './types/clinic';
+import {
+  DoctorProfile,
+  DoctorSession,
+  HeroSlideInfo,
+  Language,
+  TreatmentItemRecord,
+} from './types/clinic';
 
 const DOCTOR_PORTRAIT_IMG = '/src/assets/images/surgeon_portrait_clean_1797538899602.jpg';
 
@@ -65,15 +71,20 @@ export default function App() {
   const [doctorModalOpen, setDoctorModalOpen] = useState(false);
   const [doctorProfile, setDoctorProfile] = useState<DoctorProfile | null>(null);
   const [heroSlides, setHeroSlides] = useState<HeroSlideInfo[]>([]);
+  const [treatments, setTreatments] = useState<TreatmentItemRecord[]>([]);
   const [bookingResetKey, setBookingResetKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     fetch('/api/clinic/public')
       .then((res) => res.json())
-      .then((data: { profile?: DoctorProfile }) => {
-        if (active && data.profile) {
+      .then((data: { profile?: DoctorProfile; treatments?: TreatmentItemRecord[] }) => {
+        if (!active) return;
+        if (data.profile) {
           setDoctorProfile(data.profile);
+        }
+        if (Array.isArray(data.treatments)) {
+          setTreatments(data.treatments);
         }
       })
       .catch(() => {
@@ -123,11 +134,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  function handleDoctorSignOut() {
+  const handleDoctorSignOut = useCallback(() => {
     setDoctorSession(null);
     setDoctorPortalView(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }
+  }, []);
+
+  const handleProfileUpdated = useCallback((updated: DoctorProfile) => {
+    setDoctorProfile(updated);
+  }, []);
+
+  const handleHeroSlidesUpdated = useCallback((updated: HeroSlideInfo[]) => {
+    setHeroSlides(updated);
+  }, []);
+
+  const handleTreatmentsUpdated = useCallback((updated: TreatmentItemRecord[]) => {
+    setTreatments(updated);
+  }, []);
 
   const displayDoctorName =
     lang === 'tr' && doctorProfile?.fullName ? doctorProfile.fullName : t.doctors.leadName;
@@ -177,9 +200,11 @@ export default function App() {
               t={t}
               session={doctorSession}
               heroSlides={heroSlides}
+              treatments={treatments}
               onSignOut={handleDoctorSignOut}
-              onProfileUpdated={(updated) => setDoctorProfile(updated)}
-              onHeroSlidesUpdated={(updated) => setHeroSlides(updated)}
+              onProfileUpdated={handleProfileUpdated}
+              onHeroSlidesUpdated={handleHeroSlidesUpdated}
+              onTreatmentsUpdated={handleTreatmentsUpdated}
             />
           </main>
         </div>
@@ -279,27 +304,39 @@ export default function App() {
               </div>
 
               <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6">
-                {t.treatments.items.map((item) => (
-                  <article
-                    key={item.key}
-                    className="p-7 rounded-xl border border-slate-200 bg-[#F8FAF9] flex flex-col justify-between gap-4"
-                  >
-                    <div>
-                      <div className="flex items-baseline justify-between gap-4">
-                        <span className="text-sm font-mono tabular-nums font-semibold text-[#0F5C54]">
-                          {item.index}
-                        </span>
-                        <span className="text-xs text-slate-500 font-mono tabular-nums">
-                          {item.duration}
-                        </span>
-                      </div>
-                      <h3 className="mt-3 text-xl font-semibold text-slate-900">{item.title}</h3>
-                      <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
-                        {item.description}
-                      </p>
-                    </div>
-                  </article>
-                ))}
+                {lang === 'tr' && treatments.length > 0
+                  ? treatments.map((item) => (
+                      <article
+                        key={item.id}
+                        className="p-7 rounded-xl border border-slate-200 bg-[#F8FAF9] flex flex-col justify-between gap-4"
+                      >
+                        <div>
+                          <span className="text-sm font-mono tabular-nums font-semibold text-[#0F5C54]">
+                            {item.codeLabel}
+                          </span>
+                          <h3 className="mt-3 text-xl font-semibold text-slate-900">{item.title}</h3>
+                          <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+                            {item.description}
+                          </p>
+                        </div>
+                      </article>
+                    ))
+                  : t.treatments.items.map((item) => (
+                      <article
+                        key={item.key}
+                        className="p-7 rounded-xl border border-slate-200 bg-[#F8FAF9] flex flex-col justify-between gap-4"
+                      >
+                        <div>
+                          <span className="text-sm font-mono tabular-nums font-semibold text-[#0F5C54]">
+                            {item.index}
+                          </span>
+                          <h3 className="mt-3 text-xl font-semibold text-slate-900">{item.title}</h3>
+                          <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+                            {item.description}
+                          </p>
+                        </div>
+                      </article>
+                    ))}
               </div>
             </div>
           </section>
@@ -350,6 +387,49 @@ export default function App() {
             whatsappNumber={doctorProfile?.whatsappNumber}
             resetKey={bookingResetKey}
           />
+
+          {/* KVKK Disclosure */}
+          <section id="kvkk" className="py-20 bg-white border-t border-slate-200 scroll-mt-20">
+            <div className="max-w-6xl mx-auto px-6">
+              <div className="max-w-3xl">
+                <h2 className="text-3xl font-semibold tracking-tight text-slate-900 text-balance">
+                  {t.kvkk.heading}
+                </h2>
+                <p className="mt-3 text-base text-slate-600 leading-relaxed">
+                  {t.kvkk.subheading}
+                </p>
+              </div>
+
+              <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {t.kvkk.items.map((item) => (
+                  <article
+                    key={item.index}
+                    className="p-6 rounded-xl border border-slate-200 bg-[#F8FAF9]"
+                  >
+                    <span className="text-sm font-mono tabular-nums font-semibold text-[#0F5C54]">
+                      {item.index}
+                    </span>
+                    <h3 className="mt-2.5 text-lg font-semibold text-slate-900">{item.title}</h3>
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </article>
+                ))}
+              </div>
+
+              <div className="mt-8 p-6 rounded-xl border border-slate-200 bg-[#F8FAF9] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-slate-900">{t.kvkk.controllerLabel}</p>
+                  <p className="text-sm text-slate-600">{t.kvkk.controllerNote}</p>
+                </div>
+                <div className="text-xs text-slate-600 space-y-1 sm:text-right shrink-0">
+                  <p className="font-medium text-slate-900">{displayDoctorName}</p>
+                  <p>{displayAddress}</p>
+                  <p className="font-mono tabular-nums">{displayPhone}</p>
+                </div>
+              </div>
+            </div>
+          </section>
         </main>
 
         {/* Quiet Footer */}
@@ -397,8 +477,11 @@ export default function App() {
             </div>
           </div>
 
-          <div className="max-w-6xl mx-auto px-6 mt-10 pt-6 border-t border-slate-800 text-xs text-slate-500">
-            {t.footer.copyright}
+          <div className="max-w-6xl mx-auto px-6 mt-10 pt-6 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+            <span>{t.footer.copyright}</span>
+            <a href="#kvkk" className="text-slate-400 hover:text-white transition-colors">
+              {t.nav.kvkk}
+            </a>
           </div>
         </footer>
 

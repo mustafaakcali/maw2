@@ -107,6 +107,16 @@ public class ClinicApiHandler : IHttpHandler
             {
                 Dictionary<string, object> body = new Dictionary<string, object>();
                 body["profile"] = SerializeProfile(ClinicStore.GetDoctorProfile());
+                body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
+                WriteJson(res, 200, body);
+                return;
+            }
+
+            // GET /api/treatments
+            if (method == "GET" && route == "treatments")
+            {
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
                 WriteJson(res, 200, body);
                 return;
             }
@@ -678,9 +688,8 @@ public class ClinicApiHandler : IHttpHandler
             // GET /api/doctor/profile
             if (method == "GET" && route == "doctor/profile")
             {
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 Dictionary<string, object> body = new Dictionary<string, object>();
@@ -692,9 +701,8 @@ public class ClinicApiHandler : IHttpHandler
             // PUT /api/doctor/profile
             if (method == "PUT" && route == "doctor/profile")
             {
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 Dictionary<string, object> input = ReadJsonBody(req);
@@ -741,9 +749,8 @@ public class ClinicApiHandler : IHttpHandler
                     WriteError(res, 429, "Upload rate limit exceeded. Please wait before uploading more files.");
                     return;
                 }
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 int slot;
@@ -771,9 +778,8 @@ public class ClinicApiHandler : IHttpHandler
                     WriteError(res, 429, "Upload rate limit exceeded. Please wait before uploading more files.");
                     return;
                 }
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 int slot;
@@ -806,9 +812,8 @@ public class ClinicApiHandler : IHttpHandler
             // DELETE /api/doctor/hero-slides/{slot}
             if (method == "DELETE" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "hero-slides")
             {
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 int slot;
@@ -833,12 +838,106 @@ public class ClinicApiHandler : IHttpHandler
                 return;
             }
 
+            // GET /api/doctor/treatments
+            if (method == "GET" && route == "doctor/treatments")
+            {
+                if (!RequireAdmin(req, res))
+                {
+                    return;
+                }
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
+                WriteJson(res, 200, body);
+                return;
+            }
+
+            // POST /api/doctor/treatments
+            if (method == "POST" && route == "doctor/treatments")
+            {
+                if (!RequireAdmin(req, res))
+                {
+                    return;
+                }
+                Dictionary<string, object> input = ReadJsonBody(req);
+                int sortOrder = GetIntField(input, "sortOrder", ClinicStore.ListTreatments().Count + 1);
+                if (sortOrder < 0 || sortOrder > 999) sortOrder = 1;
+                string codeLabel = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "codeLabel"), 12);
+                if (string.IsNullOrEmpty(codeLabel)) codeLabel = sortOrder.ToString("00") + ".";
+                string title = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "title"), 120);
+                string duration = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "duration"), 60);
+                string description = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "description"), 600);
+                if (title.Length < 2 || description.Length < 5)
+                {
+                    WriteError(res, 400, "Tedavi başlığı (en az 2 karakter) ve açıklaması (en az 5 karakter) zorunludur.");
+                    return;
+                }
+                TreatmentData created = ClinicStore.CreateTreatment(sortOrder, codeLabel, title, duration, description);
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["treatment"] = SerializeTreatment(created);
+                body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
+                WriteJson(res, 201, body);
+                return;
+            }
+
+            // PUT /api/doctor/treatments/{id}
+            if (method == "PUT" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "treatments")
+            {
+                if (!RequireAdmin(req, res))
+                {
+                    return;
+                }
+                string id = segs[2];
+                Dictionary<string, object> input = ReadJsonBody(req);
+                int sortOrder = GetIntField(input, "sortOrder", 1);
+                if (sortOrder < 0 || sortOrder > 999) sortOrder = 1;
+                string codeLabel = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "codeLabel"), 12);
+                if (string.IsNullOrEmpty(codeLabel)) codeLabel = sortOrder.ToString("00") + ".";
+                string title = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "title"), 120);
+                string duration = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "duration"), 60);
+                string description = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "description"), 600);
+                if (string.IsNullOrEmpty(id) || title.Length < 2 || description.Length < 5)
+                {
+                    WriteError(res, 400, "Tedavi başlığı (en az 2 karakter) ve açıklaması (en az 5 karakter) zorunludur.");
+                    return;
+                }
+                TreatmentData updated = ClinicStore.UpdateTreatment(id, sortOrder, codeLabel, title, duration, description);
+                if (updated == null)
+                {
+                    WriteError(res, 404, "Tedavi kaydı bulunamadı.");
+                    return;
+                }
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["treatment"] = SerializeTreatment(updated);
+                body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
+                WriteJson(res, 200, body);
+                return;
+            }
+
+            // DELETE /api/doctor/treatments/{id}
+            if (method == "DELETE" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "treatments")
+            {
+                if (!RequireAdmin(req, res))
+                {
+                    return;
+                }
+                string id = segs[2];
+                if (!ClinicStore.DeleteTreatment(id))
+                {
+                    WriteError(res, 404, "Tedavi kaydı bulunamadı.");
+                    return;
+                }
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["deleted"] = true;
+                body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
+                WriteJson(res, 200, body);
+                return;
+            }
+
             // GET /api/doctor/users
             if (method == "GET" && route == "doctor/users")
             {
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 List<AuthorizedUserData> users = ClinicStore.ListAuthorizedUsers();
@@ -856,15 +955,15 @@ public class ClinicApiHandler : IHttpHandler
             // POST /api/doctor/users
             if (method == "POST" && route == "doctor/users")
             {
-                if (AuthenticateDoctor(req) == null)
+                if (!RequireAdmin(req, res))
                 {
-                    WriteUnauthorized(req, res);
                     return;
                 }
                 Dictionary<string, object> input = ReadJsonBody(req);
                 string email = ClinicSecurity.GetDictString(input, "email").Trim().ToLowerInvariant();
                 string displayName = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "displayName"), 80);
                 string roleTitle = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "roleTitle"), 80);
+                string accessRole = ClinicSecurity.GetDictString(input, "accessRole") == "admin" ? "admin" : "user";
                 string password = ClinicSecurity.GetDictString(input, "password");
 
                 if (!ClinicSecurity.IsValidEmail(email) || email.Length > 120 ||
@@ -876,7 +975,7 @@ public class ClinicApiHandler : IHttpHandler
                 }
                 try
                 {
-                    AuthorizedUserData created = ClinicStore.CreateAuthorizedUser(email, displayName, roleTitle, password);
+                    AuthorizedUserData created = ClinicStore.CreateAuthorizedUser(email, displayName, roleTitle, accessRole, password);
                     Dictionary<string, object> body = new Dictionary<string, object>();
                     body["user"] = SerializeUser(created);
                     WriteJson(res, 201, body);
@@ -889,6 +988,45 @@ public class ClinicApiHandler : IHttpHandler
                 }
             }
 
+            // PATCH /api/doctor/users/{id}
+            if (method == "PATCH" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "users")
+            {
+                AuthorizedUserData doctor = AuthenticateDoctor(req);
+                if (doctor == null)
+                {
+                    WriteUnauthorized(req, res);
+                    return;
+                }
+                if (ClinicStore.ResolveAccessRole(doctor) != "admin")
+                {
+                    WriteError(res, 403, "Bu işlem için yönetici yetkisi gereklidir.");
+                    return;
+                }
+                string id = segs[2];
+                Dictionary<string, object> input = ReadJsonBody(req);
+                string rawRole = ClinicSecurity.GetDictString(input, "accessRole");
+                if (string.IsNullOrEmpty(id) || (rawRole != "admin" && rawRole != "user"))
+                {
+                    WriteError(res, 400, "Geçerli bir kullanıcı kimliği ve yetki türü gereklidir.");
+                    return;
+                }
+                if (doctor.Id == id)
+                {
+                    WriteError(res, 400, "Kendi aktif oturumunuzun yetkisini değiştiremezsiniz.");
+                    return;
+                }
+                AuthorizedUserData updated = ClinicStore.UpdateAuthorizedUserRole(id, rawRole);
+                if (updated == null)
+                {
+                    WriteError(res, 400, "Ana yöneticinin yetkisi değiştirilemez veya kullanıcı bulunamadı.");
+                    return;
+                }
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["user"] = SerializeUser(updated);
+                WriteJson(res, 200, body);
+                return;
+            }
+
             // DELETE /api/doctor/users/{id}
             if (method == "DELETE" && segs.Length == 3 && segs[0] == "doctor" && segs[1] == "users")
             {
@@ -896,6 +1034,11 @@ public class ClinicApiHandler : IHttpHandler
                 if (doctor == null)
                 {
                     WriteUnauthorized(req, res);
+                    return;
+                }
+                if (ClinicStore.ResolveAccessRole(doctor) != "admin")
+                {
+                    WriteError(res, 403, "Bu işlem için yönetici yetkisi gereklidir.");
                     return;
                 }
                 string id = segs[2];
@@ -921,6 +1064,30 @@ public class ClinicApiHandler : IHttpHandler
         {
             WriteError(res, 500, "Unexpected server error.");
         }
+    }
+
+    private static bool RequireAdmin(HttpRequest req, HttpResponse res)
+    {
+        AuthorizedUserData doctor = AuthenticateDoctor(req);
+        if (doctor == null)
+        {
+            WriteUnauthorized(req, res);
+            return false;
+        }
+        if (ClinicStore.ResolveAccessRole(doctor) != "admin")
+        {
+            WriteError(res, 403, "Bu işlem için yönetici yetkisi gereklidir.");
+            return false;
+        }
+        return true;
+    }
+
+    private static int GetIntField(Dictionary<string, object> input, string key, int fallback)
+    {
+        if (input == null || !input.ContainsKey(key) || input[key] == null) return fallback;
+        int parsed;
+        if (int.TryParse(input[key].ToString(), out parsed)) return parsed;
+        return fallback;
     }
 
     private static AuthorizedUserData AuthenticateDoctor(HttpRequest req)
@@ -1093,9 +1260,33 @@ public class ClinicApiHandler : IHttpHandler
         d["email"] = u.Email;
         d["displayName"] = u.DisplayName;
         d["roleTitle"] = u.RoleTitle;
+        d["accessRole"] = ClinicStore.ResolveAccessRole(u);
         d["isPrimaryAdmin"] = u.IsPrimaryAdmin;
         d["createdAt"] = u.CreatedAt;
         return d;
+    }
+
+    private static Dictionary<string, object> SerializeTreatment(TreatmentData row)
+    {
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        d["id"] = row.Id;
+        d["sortOrder"] = row.SortOrder;
+        d["codeLabel"] = row.CodeLabel;
+        d["title"] = row.Title;
+        d["duration"] = row.Duration;
+        d["description"] = row.Description;
+        d["updatedAt"] = row.UpdatedAt;
+        return d;
+    }
+
+    private static List<object> SerializeTreatments(List<TreatmentData> rows)
+    {
+        List<object> list = new List<object>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            list.Add(SerializeTreatment(rows[i]));
+        }
+        return list;
     }
 
     private static Dictionary<string, object> SerializeProfile(DoctorProfileData p)

@@ -101,11 +101,14 @@ public static class ClinicStore
                 admin.Email = PrimaryAdminEmail;
                 admin.DisplayName = "Dr. Öğr. Üyesi Muzaffer ASLAN";
                 admin.RoleTitle = "Ana Klinik Yöneticisi";
+                admin.AccessRole = "admin";
                 admin.PasswordHash = "";
                 admin.IsPrimaryAdmin = true;
                 admin.CreatedAt = now;
                 admin.UpdatedAt = now;
                 docDb.Users.Add(admin);
+
+                docDb.Treatments = BuildDefaultTreatments(now);
 
                 SaveJsonAtomic(DoctorsFile, docDb);
             }
@@ -153,12 +156,92 @@ public static class ClinicStore
         }
     }
 
+    private static List<TreatmentData> BuildDefaultTreatments(string now)
+    {
+        List<TreatmentData> list = new List<TreatmentData>();
+        TreatmentData t1 = new TreatmentData();
+        t1.Id = "implant";
+        t1.SortOrder = 1;
+        t1.CodeLabel = "01.";
+        t1.Title = "Dijital Kılavuzlu İmplantoloji";
+        t1.Duration = "45–60 dk planlama";
+        t1.Description = "3 boyutlu kemik yoğunluğu analizi ve kişiye özel cerrahi plaklar ile dikişsiz, yüksek hassasiyetli implant uygulamaları.";
+        t1.CreatedAt = now;
+        t1.UpdatedAt = now;
+        list.Add(t1);
+
+        TreatmentData t2 = new TreatmentData();
+        t2.Id = "aesthetic";
+        t2.SortOrder = 2;
+        t2.CodeLabel = "02.";
+        t2.Title = "Zigoma (zigomatik) implant";
+        t2.Duration = "Cerrahi planlama";
+        t2.Description = "Üst çene kemiğinde ileri derecede erime olduğu için standart diş implantlarının yapılamadığı durumlarda, desteği doğrudan elmacık (zigoma) kemiğinden alan uzun implant sistemidir.";
+        t2.CreatedAt = now;
+        t2.UpdatedAt = now;
+        list.Add(t2);
+
+        TreatmentData t3 = new TreatmentData();
+        t3.Id = "orthodontics";
+        t3.SortOrder = 3;
+        t3.CodeLabel = "03.";
+        t3.Title = "Şeffaf Plak & Ortodonti";
+        t3.Duration = "Dijital simülasyon";
+        t3.Description = "Ağız içi tarayıcı ile alınan ölçüler sayesinde tedavi sonu diş dizilimini ilk seansta görerek şeffaf plak tedavisi.";
+        t3.CreatedAt = now;
+        t3.UpdatedAt = now;
+        list.Add(t3);
+
+        TreatmentData t4 = new TreatmentData();
+        t4.Id = "endodontics";
+        t4.SortOrder = 4;
+        t4.CodeLabel = "04.";
+        t4.Title = "Mikroskobik Kanal & Koruyucu Tedavi";
+        t4.Duration = "Tek seans protokol";
+        t4.Description = "Kök ucu görüntüleme ve yüksek büyütmeli endodontik mikroskop ile ağrısız, diş dokusunu koruyan müdahaleler.";
+        t4.CreatedAt = now;
+        t4.UpdatedAt = now;
+        list.Add(t4);
+
+        return list;
+    }
+
+    public static string ResolveAccessRole(AuthorizedUserData user)
+    {
+        if (user == null) return "user";
+        if (user.IsPrimaryAdmin) return "admin";
+        return user.AccessRole == "user" ? "user" : "admin";
+    }
+
     private static DoctorsDatabaseData LoadDoctors()
     {
         EnsureInitialized();
         DoctorsDatabaseData db = LoadJson<DoctorsDatabaseData>(DoctorsFile);
         if (db.Users == null) db.Users = new List<AuthorizedUserData>();
         if (db.HeroSlides == null) db.HeroSlides = new List<HeroSlideData>();
+        bool changed = false;
+        for (int i = 0; i < db.Users.Count; i++)
+        {
+            if (db.Users[i].IsPrimaryAdmin && db.Users[i].AccessRole != "admin")
+            {
+                db.Users[i].AccessRole = "admin";
+                changed = true;
+            }
+            else if (string.IsNullOrEmpty(db.Users[i].AccessRole))
+            {
+                db.Users[i].AccessRole = "admin";
+                changed = true;
+            }
+        }
+        if (db.Treatments == null || db.Treatments.Count == 0)
+        {
+            db.Treatments = BuildDefaultTreatments(DateTime.UtcNow.ToString("o"));
+            changed = true;
+        }
+        if (changed)
+        {
+            SaveJsonAtomic(DoctorsFile, db);
+        }
         return db;
     }
 
@@ -280,9 +363,10 @@ public static class ClinicStore
         }
     }
 
-    public static AuthorizedUserData CreateAuthorizedUser(string email, string displayName, string roleTitle, string password)
+    public static AuthorizedUserData CreateAuthorizedUser(string email, string displayName, string roleTitle, string accessRole, string password)
     {
         string cleanEmail = (email ?? "").Trim().ToLowerInvariant();
+        string normalizedRole = accessRole == "admin" ? "admin" : "user";
         lock (StoreLock)
         {
             DoctorsDatabaseData db = LoadDoctors();
@@ -300,6 +384,7 @@ public static class ClinicStore
             user.Email = cleanEmail;
             user.DisplayName = displayName;
             user.RoleTitle = roleTitle;
+            user.AccessRole = normalizedRole;
             user.PasswordHash = ClinicSecurity.HashPassword(password);
             user.IsPrimaryAdmin = false;
             user.CreatedAt = now;
@@ -308,6 +393,30 @@ public static class ClinicStore
             db.Users.Add(user);
             SaveJsonAtomic(DoctorsFile, db);
             return user;
+        }
+    }
+
+    public static AuthorizedUserData UpdateAuthorizedUserRole(string id, string accessRole)
+    {
+        string normalizedRole = accessRole == "admin" ? "admin" : "user";
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            for (int i = 0; i < db.Users.Count; i++)
+            {
+                if (db.Users[i].Id == id)
+                {
+                    if (db.Users[i].IsPrimaryAdmin)
+                    {
+                        return null;
+                    }
+                    db.Users[i].AccessRole = normalizedRole;
+                    db.Users[i].UpdatedAt = DateTime.UtcNow.ToString("o");
+                    SaveJsonAtomic(DoctorsFile, db);
+                    return db.Users[i];
+                }
+            }
+            return null;
         }
     }
 
@@ -396,6 +505,86 @@ public static class ClinicStore
                 }
             }
             return null;
+        }
+    }
+
+    // ---------- Treatments ----------
+
+    public static List<TreatmentData> ListTreatments()
+    {
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            List<TreatmentData> list = new List<TreatmentData>(db.Treatments);
+            list.Sort(delegate (TreatmentData a, TreatmentData b)
+            {
+                int cmp = a.SortOrder.CompareTo(b.SortOrder);
+                if (cmp != 0) return cmp;
+                return string.Compare(a.CreatedAt, b.CreatedAt, StringComparison.Ordinal);
+            });
+            return list;
+        }
+    }
+
+    public static TreatmentData CreateTreatment(int sortOrder, string codeLabel, string title, string duration, string description)
+    {
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            string now = DateTime.UtcNow.ToString("o");
+            TreatmentData row = new TreatmentData();
+            row.Id = Guid.NewGuid().ToString();
+            row.SortOrder = sortOrder;
+            row.CodeLabel = codeLabel;
+            row.Title = title;
+            row.Duration = duration ?? "";
+            row.Description = description;
+            row.CreatedAt = now;
+            row.UpdatedAt = now;
+            db.Treatments.Add(row);
+            SaveJsonAtomic(DoctorsFile, db);
+            return row;
+        }
+    }
+
+    public static TreatmentData UpdateTreatment(string id, int sortOrder, string codeLabel, string title, string duration, string description)
+    {
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            for (int i = 0; i < db.Treatments.Count; i++)
+            {
+                if (db.Treatments[i].Id == id)
+                {
+                    db.Treatments[i].SortOrder = sortOrder;
+                    db.Treatments[i].CodeLabel = codeLabel;
+                    db.Treatments[i].Title = title;
+                    db.Treatments[i].Duration = duration ?? "";
+                    db.Treatments[i].Description = description;
+                    db.Treatments[i].UpdatedAt = DateTime.UtcNow.ToString("o");
+                    SaveJsonAtomic(DoctorsFile, db);
+                    return db.Treatments[i];
+                }
+            }
+            return null;
+        }
+    }
+
+    public static bool DeleteTreatment(string id)
+    {
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            for (int i = 0; i < db.Treatments.Count; i++)
+            {
+                if (db.Treatments[i].Id == id)
+                {
+                    db.Treatments.RemoveAt(i);
+                    SaveJsonAtomic(DoctorsFile, db);
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

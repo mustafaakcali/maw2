@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ClipboardList,
   Eye,
   Image as ImageIcon,
   LogOut,
@@ -12,23 +13,28 @@ import {
 } from 'lucide-react';
 import { TranslationPack } from '../i18n/translations';
 import {
+  AccessRole,
   AppointmentRecord,
   AppointmentStatus,
   AuthorizedUserSummary,
   DoctorProfile,
   DoctorSession,
   HeroSlideInfo,
+  TreatmentItemRecord,
 } from '../types/clinic';
 import { HeroSlidesManager } from './HeroSlidesManager';
 import { SecureScanViewer } from './SecureScanViewer';
+import { TreatmentsManager } from './TreatmentsManager';
 
 interface DoctorPortalProps {
   t: TranslationPack;
   session: DoctorSession;
   heroSlides: HeroSlideInfo[];
+  treatments: TreatmentItemRecord[];
   onSignOut: () => void;
   onProfileUpdated: (profile: DoctorProfile) => void;
   onHeroSlidesUpdated: (slides: HeroSlideInfo[]) => void;
+  onTreatmentsUpdated: (treatments: TreatmentItemRecord[]) => void;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -37,11 +43,14 @@ export function DoctorPortal({
   t,
   session,
   heroSlides,
+  treatments,
   onSignOut,
   onProfileUpdated,
   onHeroSlidesUpdated,
+  onTreatmentsUpdated,
 }: DoctorPortalProps) {
-  const [activeTab, setActiveTab] = useState<'appointments' | 'slides' | 'profile' | 'users'>('appointments');
+  const isAdmin = session.user.isPrimaryAdmin || session.user.accessRole === 'admin';
+  const [activeTab, setActiveTab] = useState<'appointments' | 'treatments' | 'slides' | 'profile' | 'users'>('appointments');
 
   // Appointments state (/data/appointments.db)
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
@@ -76,40 +85,69 @@ export function DoctorPortal({
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState('');
+  const [newAccessRole, setNewAccessRole] = useState<AccessRole>('user');
   const [newPassword, setNewPassword] = useState('');
   const [userFormError, setUserFormError] = useState<string | null>(null);
   const [addingUser, setAddingUser] = useState(false);
 
+  const onSignOutRef = useRef(onSignOut);
+  const onTreatmentsUpdatedRef = useRef(onTreatmentsUpdated);
+  useEffect(() => {
+    onSignOutRef.current = onSignOut;
+    onTreatmentsUpdatedRef.current = onTreatmentsUpdated;
+  }, [onSignOut, onTreatmentsUpdated]);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab !== 'appointments') {
+      setActiveTab('appointments');
+    }
+  }, [isAdmin, activeTab]);
+
   const loadPortalData = useCallback(async () => {
     const headers = { 'X-Clinic-Session': session.token };
     try {
-      const [apptsRes, profileRes, usersRes] = await Promise.all([
+      const requests: Array<Promise<Response>> = [
         fetch('/api/doctor/appointments', { headers }),
-        fetch('/api/doctor/profile', { headers }),
-        fetch('/api/doctor/users', { headers }),
-      ]);
+      ];
+      if (isAdmin) {
+        requests.push(
+          fetch('/api/doctor/profile', { headers }),
+          fetch('/api/doctor/users', { headers }),
+          fetch('/api/doctor/treatments', { headers }),
+        );
+      }
 
-      if (apptsRes.status === 401 || profileRes.status === 401 || usersRes.status === 401) {
-        onSignOut();
+      const responses = await Promise.all(requests);
+      if (responses.some((r) => r.status === 401)) {
+        onSignOutRef.current();
         return;
       }
 
+      const apptsRes = responses[0];
       if (apptsRes.ok) {
         const data = (await apptsRes.json()) as { appointments?: AppointmentRecord[] };
         setAppointments(data.appointments || []);
       }
-      if (profileRes.ok) {
-        const data = (await profileRes.json()) as { profile?: DoctorProfile };
-        if (data.profile) setProfileForm(data.profile);
-      }
-      if (usersRes.ok) {
-        const data = (await usersRes.json()) as { users?: AuthorizedUserSummary[] };
-        setUsers(data.users || []);
+
+      if (isAdmin) {
+        const [, profileRes, usersRes, treatmentsRes] = responses;
+        if (profileRes?.ok) {
+          const data = (await profileRes.json()) as { profile?: DoctorProfile };
+          if (data.profile) setProfileForm(data.profile);
+        }
+        if (usersRes?.ok) {
+          const data = (await usersRes.json()) as { users?: AuthorizedUserSummary[] };
+          setUsers(data.users || []);
+        }
+        if (treatmentsRes?.ok) {
+          const data = (await treatmentsRes.json()) as { treatments?: TreatmentItemRecord[] };
+          if (data.treatments) onTreatmentsUpdatedRef.current(data.treatments);
+        }
       }
     } catch {
       // Retain existing state if network temporarily unavailable
     }
-  }, [session.token, onSignOut]);
+  }, [session.token, isAdmin]);
 
   useEffect(() => {
     void loadPortalData();
@@ -298,6 +336,7 @@ export function DoctorPortal({
           email: emailLower,
           displayName,
           roleTitle,
+          accessRole: newAccessRole,
           password: newPassword,
         }),
       });
@@ -310,11 +349,35 @@ export function DoctorPortal({
       setNewEmail('');
       setNewName('');
       setNewRole('');
+      setNewAccessRole('user');
       setNewPassword('');
     } catch {
       setUserFormError(t.portal.userValidationError);
     } finally {
       setAddingUser(false);
+    }
+  }
+
+  async function handleChangeUserRole(userId: string, nextRole: AccessRole) {
+    try {
+      const res = await fetch(`/api/doctor/users/${encodeURIComponent(userId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Clinic-Session': session.token,
+        },
+        body: JSON.stringify({ accessRole: nextRole }),
+      });
+      if (res.status === 401) {
+        onSignOut();
+        return;
+      }
+      const payload = (await res.json()) as { user?: AuthorizedUserSummary };
+      if (res.ok && payload.user) {
+        setUsers((prev) => prev.map((item) => (item.id === userId ? payload.user! : item)));
+      }
+    } catch {
+      // Ignore error
     }
   }
 
@@ -338,7 +401,7 @@ export function DoctorPortal({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold text-[#0F5C54]">
-              {t.portal.adminOnlyNote} · {session.user.email}
+              {isAdmin ? t.portal.roleAdminLabel : t.portal.roleUserLabel} · {session.user.email}
             </p>
             <h2 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">
               {t.portal.heading}
@@ -358,42 +421,58 @@ export function DoctorPortal({
               >
                 {t.portal.appointmentsTab}
               </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('slides')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'slides'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>Görseller (4 Slayt)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('profile')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'profile'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Stethoscope className="w-3.5 h-3.5" />
-                <span>{t.portal.profileTab}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('users')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'users'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>{t.portal.usersTab}</span>
-              </button>
+              {isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('treatments')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeTab === 'treatments'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ClipboardList className="w-3.5 h-3.5" />
+                    <span>{t.portal.treatmentsTab}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('slides')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeTab === 'slides'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Görseller (4 Slayt)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('profile')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeTab === 'profile'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Stethoscope className="w-3.5 h-3.5" />
+                    <span>{t.portal.profileTab}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('users')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeTab === 'users'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>{t.portal.usersTab}</span>
+                  </button>
+                </>
+              )}
             </div>
 
             <button
@@ -593,7 +672,17 @@ export function DoctorPortal({
           </>
         )}
 
-        {activeTab === 'profile' && (
+        {isAdmin && activeTab === 'treatments' && (
+          <TreatmentsManager
+            t={t}
+            sessionToken={session.token}
+            treatments={treatments}
+            onTreatmentsUpdated={onTreatmentsUpdated}
+            onUnauthorized={onSignOut}
+          />
+        )}
+
+        {isAdmin && activeTab === 'profile' && (
           <form
             onSubmit={(e) => void handleSaveProfile(e)}
             className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5 max-w-3xl"
@@ -759,7 +848,7 @@ export function DoctorPortal({
           </form>
         )}
 
-        {activeTab === 'slides' && (
+        {isAdmin && activeTab === 'slides' && (
           <HeroSlidesManager
             sessionToken={session.token}
             slides={heroSlides}
@@ -768,7 +857,7 @@ export function DoctorPortal({
           />
         )}
 
-        {activeTab === 'users' && (
+        {isAdmin && activeTab === 'users' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <form
               onSubmit={(e) => void handleAddUser(e)}
@@ -832,6 +921,24 @@ export function DoctorPortal({
               </div>
 
               <div>
+                <label htmlFor="docAccessRole" className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t.portal.accessRoleLabel}
+                </label>
+                <select
+                  id="docAccessRole"
+                  value={newAccessRole}
+                  onChange={(e) => setNewAccessRole(e.target.value as AccessRole)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5C54]"
+                >
+                  <option value="admin">{t.portal.roleAdminLabel}</option>
+                  <option value="user">{t.portal.roleUserLabel}</option>
+                </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {t.portal.accessRoleHint}
+                </p>
+              </div>
+
+              <div>
                 <label htmlFor="docPass" className="block text-xs font-semibold text-slate-700 mb-1">
                   {t.portal.passwordLabel}
                 </label>
@@ -866,7 +973,7 @@ export function DoctorPortal({
 
             <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl divide-y divide-slate-200">
               {users.map((userItem) => (
-                <div key={userItem.id} className="p-5 flex items-center justify-between gap-4">
+                <div key={userItem.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 truncate">
                       {userItem.displayName}
@@ -877,20 +984,41 @@ export function DoctorPortal({
                           {t.portal.primaryAdminLabel}
                         </span>
                       ) : (
-                        userItem.roleTitle
+                        <>
+                          <span className="font-semibold text-[#0F5C54]">
+                            {userItem.accessRole === 'admin'
+                              ? t.portal.roleAdminLabel
+                              : t.portal.roleUserLabel}
+                          </span>
+                          {' · '}
+                          {userItem.roleTitle}
+                        </>
                       )}{' '}
                       · <span className="font-mono">{userItem.email}</span>
                     </p>
                   </div>
                   {!userItem.isPrimaryAdmin && userItem.id !== session.user.id && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRemoveUser(userItem.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition-colors shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>{t.portal.removeUserButton}</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        aria-label={t.portal.accessRoleLabel}
+                        value={userItem.accessRole}
+                        onChange={(e) =>
+                          void handleChangeUserRole(userItem.id, e.target.value as AccessRole)
+                        }
+                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5C54]"
+                      >
+                        <option value="admin">{t.portal.roleAdminLabel}</option>
+                        <option value="user">{t.portal.roleUserLabel}</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveUser(userItem.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t.portal.removeUserButton}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

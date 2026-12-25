@@ -30,13 +30,27 @@ export interface DoctorProfileRow {
   updated_at: string;
 }
 
+export type AccessRole = 'admin' | 'user';
+
 export interface AuthorizedUserRow {
   id: string;
   email: string;
   display_name: string;
   role_title: string;
+  access_role: AccessRole;
   password_hash: string;
   is_primary_admin: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TreatmentRow {
+  id: string;
+  sort_order: number;
+  code_label: string;
+  title: string;
+  duration: string;
+  description: string;
   created_at: string;
   updated_at: string;
 }
@@ -208,6 +222,7 @@ export async function initializeDatabases(): Promise<void> {
       email TEXT UNIQUE NOT NULL,
       display_name TEXT NOT NULL,
       role_title TEXT NOT NULL,
+      access_role TEXT NOT NULL DEFAULT 'admin',
       password_hash TEXT NOT NULL,
       is_primary_admin INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
@@ -224,7 +239,28 @@ export async function initializeDatabases(): Promise<void> {
       size_bytes INTEGER NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS treatments (
+      id TEXT PRIMARY KEY,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      code_label TEXT NOT NULL,
+      title TEXT NOT NULL,
+      duration TEXT NOT NULL,
+      description TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_treatments_order ON treatments(sort_order);
   `);
+
+  // Safe migration for existing doctors.db files missing access_role column
+  const userCols = queryAll<{ name: string }>(doctorsDb, 'PRAGMA table_info(authorized_users)');
+  const hasAccessRoleCol = userCols.some((c) => c.name === 'access_role');
+  if (!hasAccessRoleCol) {
+    doctorsDb.run("ALTER TABLE authorized_users ADD COLUMN access_role TEXT NOT NULL DEFAULT 'admin'");
+  }
+  doctorsDb.run("UPDATE authorized_users SET access_role = 'admin' WHERE is_primary_admin = 1");
 
   const now = new Date().toISOString();
   const profileCountStmt = doctorsDb.prepare('SELECT COUNT(*) AS cnt FROM doctor_profiles');
@@ -264,8 +300,8 @@ export async function initializeDatabases(): Promise<void> {
   if (!hasPrimary) {
     const insertAdmin = doctorsDb.prepare(`
       INSERT INTO authorized_users (
-        id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+        id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 'admin', ?, 1, ?, ?)
     `);
     insertAdmin.run([
       crypto.randomUUID(),
@@ -277,6 +313,70 @@ export async function initializeDatabases(): Promise<void> {
       now,
     ]);
     insertAdmin.free();
+  }
+
+  const treatmentCountStmt = doctorsDb.prepare('SELECT COUNT(*) AS cnt FROM treatments');
+  treatmentCountStmt.step();
+  const treatmentCount = Number((treatmentCountStmt.getAsObject() as { cnt: number }).cnt || 0);
+  treatmentCountStmt.free();
+
+  if (treatmentCount === 0) {
+    const seedTreatments = [
+      {
+        id: 'implant',
+        sortOrder: 1,
+        codeLabel: '01.',
+        title: 'Dijital Kılavuzlu İmplantoloji',
+        duration: '45–60 dk planlama',
+        description:
+          '3 boyutlu kemik yoğunluğu analizi ve kişiye özel cerrahi plaklar ile dikişsiz, yüksek hassasiyetli implant uygulamaları.',
+      },
+      {
+        id: 'aesthetic',
+        sortOrder: 2,
+        codeLabel: '02.',
+        title: 'Zigoma (zigomatik) implant',
+        duration: 'Cerrahi planlama',
+        description:
+          'Üst çene kemiğinde ileri derecede erime olduğu için standart diş implantlarının yapılamadığı durumlarda, desteği doğrudan elmacık (zigoma) kemiğinden alan uzun implant sistemidir.',
+      },
+      {
+        id: 'orthodontics',
+        sortOrder: 3,
+        codeLabel: '03.',
+        title: 'Şeffaf Plak & Ortodonti',
+        duration: 'Dijital simülasyon',
+        description:
+          'Ağız içi tarayıcı ile alınan ölçüler sayesinde tedavi sonu diş dizilimini ilk seansta görerek şeffaf plak tedavisi.',
+      },
+      {
+        id: 'endodontics',
+        sortOrder: 4,
+        codeLabel: '04.',
+        title: 'Mikroskobik Kanal & Koruyucu Tedavi',
+        duration: 'Tek seans protokol',
+        description:
+          'Kök ucu görüntüleme ve yüksek büyütmeli endodontik mikroskop ile ağrısız, diş dokusunu koruyan müdahaleler.',
+      },
+    ];
+    const insertTreatment = doctorsDb.prepare(`
+      INSERT INTO treatments (
+        id, sort_order, code_label, title, duration, description, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const item of seedTreatments) {
+      insertTreatment.run([
+        item.id,
+        item.sortOrder,
+        item.codeLabel,
+        item.title,
+        item.duration,
+        item.description,
+        now,
+        now,
+      ]);
+    }
+    insertTreatment.free();
   }
 
   persistDatabase(doctorsDb, DOCTORS_DB_PATH);
@@ -370,7 +470,7 @@ export function getAuthorizedUserById(id: string): AuthorizedUserRow | null {
 export function listAuthorizedUsers(): Array<Omit<AuthorizedUserRow, 'password_hash'>> {
   return queryAll<Omit<AuthorizedUserRow, 'password_hash'>>(
     getDoctorsDb(),
-    'SELECT id, email, display_name, role_title, is_primary_admin, created_at, updated_at FROM authorized_users ORDER BY is_primary_admin DESC, created_at ASC',
+    'SELECT id, email, display_name, role_title, access_role, is_primary_admin, created_at, updated_at FROM authorized_users ORDER BY is_primary_admin DESC, created_at ASC',
   );
 }
 
@@ -403,6 +503,7 @@ export function createAuthorizedUser(params: {
   email: string;
   displayName: string;
   roleTitle: string;
+  accessRole: AccessRole;
   password: string;
 }): Omit<AuthorizedUserRow, 'password_hash'> {
   const db = getDoctorsDb();
@@ -412,15 +513,16 @@ export function createAuthorizedUser(params: {
     throw new Error('User with this email already exists');
   }
 
+  const normalizedRole: AccessRole = params.accessRole === 'admin' ? 'admin' : 'user';
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const hashed = hashPassword(params.password);
   const stmt = db.prepare(`
     INSERT INTO authorized_users (
-      id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+      id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
   `);
-  stmt.run([id, cleanEmail, params.displayName, params.roleTitle, hashed, now, now]);
+  stmt.run([id, cleanEmail, params.displayName, params.roleTitle, normalizedRole, hashed, now, now]);
   stmt.free();
   persistDatabase(db, DOCTORS_DB_PATH);
 
@@ -429,8 +531,39 @@ export function createAuthorizedUser(params: {
     email: cleanEmail,
     display_name: params.displayName,
     role_title: params.roleTitle,
+    access_role: normalizedRole,
     is_primary_admin: 0,
     created_at: now,
+    updated_at: now,
+  };
+}
+
+export function updateAuthorizedUserRole(
+  id: string,
+  accessRole: AccessRole,
+): Omit<AuthorizedUserRow, 'password_hash'> | null {
+  const db = getDoctorsDb();
+  const existing = getAuthorizedUserById(id);
+  if (!existing || existing.is_primary_admin === 1) {
+    return null;
+  }
+  const normalizedRole: AccessRole = accessRole === 'admin' ? 'admin' : 'user';
+  const now = new Date().toISOString();
+  const stmt = db.prepare(
+    'UPDATE authorized_users SET access_role = ?, updated_at = ? WHERE id = ? AND is_primary_admin = 0',
+  );
+  stmt.run([normalizedRole, now, id]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+
+  return {
+    id: existing.id,
+    email: existing.email,
+    display_name: existing.display_name,
+    role_title: existing.role_title,
+    access_role: normalizedRole,
+    is_primary_admin: existing.is_primary_admin,
+    created_at: existing.created_at,
     updated_at: now,
   };
 }
@@ -689,4 +822,95 @@ export function deleteHeroSlide(slot: number): HeroSlideRow | null {
   stmt.free();
   persistDatabase(db, DOCTORS_DB_PATH);
   return existing;
+}
+
+// ---------------- Treatments Operations (/data/doctors.db) ----------------
+
+export function listTreatments(): TreatmentRow[] {
+  return queryAll<TreatmentRow>(
+    getDoctorsDb(),
+    'SELECT * FROM treatments ORDER BY sort_order ASC, created_at ASC',
+  );
+}
+
+export function getTreatmentById(id: string): TreatmentRow | null {
+  return queryOne<TreatmentRow>(
+    getDoctorsDb(),
+    'SELECT * FROM treatments WHERE id = ?',
+    [id],
+  );
+}
+
+export function createTreatment(input: {
+  sortOrder: number;
+  codeLabel: string;
+  title: string;
+  duration: string;
+  description: string;
+}): TreatmentRow {
+  const db = getDoctorsDb();
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const stmt = db.prepare(`
+    INSERT INTO treatments (
+      id, sort_order, code_label, title, duration, description, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  stmt.run([
+    id,
+    input.sortOrder,
+    input.codeLabel,
+    input.title,
+    input.duration,
+    input.description,
+    now,
+    now,
+  ]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return getTreatmentById(id)!;
+}
+
+export function updateTreatment(
+  id: string,
+  input: {
+    sortOrder: number;
+    codeLabel: string;
+    title: string;
+    duration: string;
+    description: string;
+  },
+): TreatmentRow | null {
+  const db = getDoctorsDb();
+  const existing = getTreatmentById(id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  const stmt = db.prepare(`
+    UPDATE treatments
+    SET sort_order = ?, code_label = ?, title = ?, duration = ?, description = ?, updated_at = ?
+    WHERE id = ?
+  `);
+  stmt.run([
+    input.sortOrder,
+    input.codeLabel,
+    input.title,
+    input.duration,
+    input.description,
+    now,
+    id,
+  ]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return getTreatmentById(id);
+}
+
+export function deleteTreatment(id: string): boolean {
+  const db = getDoctorsDb();
+  const existing = getTreatmentById(id);
+  if (!existing) return false;
+  const stmt = db.prepare('DELETE FROM treatments WHERE id = ?');
+  stmt.run([id]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return true;
 }

@@ -7,6 +7,7 @@ export interface TranslationPack {
     treatments: string;
     diagnostics: string;
     doctors: string;
+    kvkk: string;
     security: string;
     portal: string;
     bookCta: string;
@@ -173,6 +174,27 @@ export interface TranslationPack {
     addingUser: string;
     removeUserButton: string;
     userValidationError: string;
+    treatmentsTab: string;
+    roleAdminLabel: string;
+    roleUserLabel: string;
+    accessRoleLabel: string;
+    accessRoleHint: string;
+    treatmentsHeading: string;
+    treatmentsSubheading: string;
+    treatmentOrderLabel: string;
+    treatmentCodeLabel: string;
+    treatmentTitleLabel: string;
+    treatmentTitlePlaceholder: string;
+    treatmentDurationLabel: string;
+    treatmentDurationPlaceholder: string;
+    treatmentDescriptionLabel: string;
+    treatmentDescriptionPlaceholder: string;
+    addTreatmentButton: string;
+    addingTreatment: string;
+    deleteTreatmentButton: string;
+    treatmentAdded: string;
+    treatmentValidationError: string;
+    treatmentSaveError: string;
   };
   doctorAuth: {
     title: string;
@@ -199,6 +221,17 @@ export interface TranslationPack {
     floatingLabel: string;
     defaultMessage: string;
   };
+  kvkk: {
+    heading: string;
+    subheading: string;
+    items: Array<{
+      index: string;
+      title: string;
+      description: string;
+    }>;
+    controllerLabel: string;
+    controllerNote: string;
+  };
   footer: {
     address: string;
     hours: string;
@@ -215,6 +248,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatments: 'Tedaviler',
       diagnostics: 'Görüntüleme',
       doctors: 'Hekim',
+      kvkk: 'KVKK',
       security: 'Güvenlik',
       portal: 'Hekim Paneli',
       bookCta: 'Randevu Al',
@@ -447,6 +481,27 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       addingUser: 'Ekleniyor...',
       removeUserButton: 'Yetkiyi Kaldır',
       userValidationError: 'Lütfen geçerli bir e-posta, ad soyad, unvan ve en az 8 karakterli şifre girin.',
+      treatmentsTab: 'Tedaviler',
+      roleAdminLabel: 'Yönetici',
+      roleUserLabel: 'Kullanıcı',
+      accessRoleLabel: 'Yetki Türü',
+      accessRoleHint: 'Kullanıcı yetkisiyle giriş yapan hesaplar yalnızca Randevular & Röntgenler bölümünü görebilir.',
+      treatmentsHeading: 'Yeni Tedavi Alanı Ekle',
+      treatmentsSubheading: 'Burada eklediğiniz veya düzenlediğiniz bilgiler sitenin ana sayfasındaki Tedaviler bölümünde yayınlanır.',
+      treatmentOrderLabel: 'Sıra',
+      treatmentCodeLabel: 'No',
+      treatmentTitleLabel: 'Tedavi Başlığı',
+      treatmentTitlePlaceholder: 'örnek: İmplant Destekli Protez',
+      treatmentDurationLabel: 'Planlama / Süre',
+      treatmentDurationPlaceholder: 'örnek: Cerrahi planlama',
+      treatmentDescriptionLabel: 'Açıklama',
+      treatmentDescriptionPlaceholder: 'Tedavi hakkında kısa bilgilendirme metnini yazın...',
+      addTreatmentButton: 'Tedavi Ekle',
+      addingTreatment: 'Ekleniyor...',
+      deleteTreatmentButton: 'Sil',
+      treatmentAdded: 'Yeni tedavi eklendi ve siteye yansıtıldı.',
+      treatmentValidationError: 'Lütfen en az 2 karakterlik başlık ve en az 5 karakterlik açıklama girin.',
+      treatmentSaveError: 'Tedavi kaydedilemedi.',
     },
     doctorAuth: {
       title: 'Hekim Girişi & Panel Erişimi',
@@ -486,6 +541,52 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       defaultMessage:
         'Merhaba Dr. Muzaffer Aslan Kliniği, online randevu ve tedavi seçenekleri hakkında destek almak istiyorum.',
     },
+    kvkk: {
+      heading: 'KVKK Aydınlatma Metni',
+      subheading:
+        '6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında hastalarımıza ait kişisel ve özel nitelikli sağlık verilerinin işlenmesine ilişkin bilgilendirme.',
+      items: [
+        {
+          index: '01.',
+          title: 'Veri Sorumlusu',
+          description:
+            'Kişisel verileriniz, veri sorumlusu sıfatıyla Dr. Öğr. Üyesi Muzaffer ASLAN muayenehanesi tarafından 6698 sayılı KVKK hükümlerine uygun olarak işlenmektedir.',
+        },
+        {
+          index: '02.',
+          title: 'İşlenen Kişisel Veriler',
+          description:
+            'Kimlik bilgileri (ad-soyad), iletişim bilgileri (e-posta, isteğe bağlı telefon), randevu talebi notları ile ön değerlendirme amacıyla paylaştığınız röntgen ve ağız içi görselleri işlenmektedir.',
+        },
+        {
+          index: '03.',
+          title: 'İşleme Amaçları ve Hukuki Sebep',
+          description:
+            'Verileriniz; tıbbi teşhis öncesi ön değerlendirme, randevu planlama, hasta bilgilendirme ve yasal yükümlülüklerin yerine getirilmesi amaçlarıyla KVKK’nın 5. ve 6. maddeleri kapsamında işlenir.',
+        },
+        {
+          index: '04.',
+          title: 'Veri Aktarımı ve Güvenlik',
+          description:
+            'Paylaşılan kişisel ve sağlık verileri üçüncü kişilerle ticari amaçla paylaşılmaz; yetkisiz erişime karşı şifreli iletişim ve erişim kontrolü gibi teknik ve idari tedbirlerle korunur.',
+        },
+        {
+          index: '05.',
+          title: 'Saklama Süresi',
+          description:
+            'Kişisel verileriniz, ilgili sağlık mevzuatında öngörülen süreler ve randevu/hizmet ilişkisinin gerektirdiği süre boyunca muhafaza edilir; süre sonunda mevzuata uygun şekilde silinir veya anonimleştirilir.',
+        },
+        {
+          index: '06.',
+          title: 'İlgili Kişinin Hakları (Madde 11)',
+          description:
+            'Verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme ve kanuna aykırı işleme karşı itiraz etme haklarına sahipsiniz.',
+        },
+      ],
+      controllerLabel: 'KVKK Başvuru ve İletişim',
+      controllerNote:
+        '6698 sayılı Kanun kapsamındaki taleplerinizi aşağıdaki muayenehane adresi veya telefon numarası üzerinden iletebilirsiniz.',
+    },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
       hours: 'Pazartesi – Cuma · 10:00 – 18:00\nCumartesi · 10:00 – 14:00',
@@ -500,6 +601,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatments: 'Treatments',
       diagnostics: 'Imaging',
       doctors: 'Doctor',
+      kvkk: 'KVKK / Privacy',
       security: 'Security',
       portal: 'Clinic Portal',
       bookCta: 'Book Visit',
@@ -733,6 +835,27 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       addingUser: 'Adding...',
       removeUserButton: 'Revoke Access',
       userValidationError: 'Please provide a valid email, full name, title, and min 8-char password.',
+      treatmentsTab: 'Treatments',
+      roleAdminLabel: 'Admin',
+      roleUserLabel: 'User',
+      accessRoleLabel: 'Access Role',
+      accessRoleHint: 'User accounts can only view and manage Appointments & Scans.',
+      treatmentsHeading: 'Add New Treatment',
+      treatmentsSubheading: 'Changes made here update the Treatments section displayed on the public site.',
+      treatmentOrderLabel: 'Order',
+      treatmentCodeLabel: 'No',
+      treatmentTitleLabel: 'Treatment Title',
+      treatmentTitlePlaceholder: 'e.g. Implant-Supported Prosthetics',
+      treatmentDurationLabel: 'Planning / Duration',
+      treatmentDurationPlaceholder: 'e.g. Surgical planning',
+      treatmentDescriptionLabel: 'Description',
+      treatmentDescriptionPlaceholder: 'Enter a short patient-facing description...',
+      addTreatmentButton: 'Add Treatment',
+      addingTreatment: 'Adding...',
+      deleteTreatmentButton: 'Delete',
+      treatmentAdded: 'New treatment added.',
+      treatmentValidationError: 'Please enter a title (min 2 chars) and description (min 5 chars).',
+      treatmentSaveError: 'Unable to save treatment.',
     },
     doctorAuth: {
       title: 'Doctor Sign-In & Portal Access',
@@ -772,6 +895,52 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       defaultMessage:
         'Hello Dr. Muzaffer Aslan Clinic, I would like support regarding an online appointment and dental treatment.',
     },
+    kvkk: {
+      heading: 'Privacy Notice (KVKK)',
+      subheading:
+        'Information on how your personal and health data are processed under Law No. 6698 on the Protection of Personal Data (KVKK).',
+      items: [
+        {
+          index: '01.',
+          title: 'Data Controller',
+          description:
+            'Your personal data are processed by the clinic of Asst. Prof. Dr. Muzaffer ASLAN as data controller in accordance with Turkish Law No. 6698 (KVKK).',
+        },
+        {
+          index: '02.',
+          title: 'Personal Data Processed',
+          description:
+            'Identity details (full name), contact information (email, optional phone), appointment notes, and radiographs or intraoral photos submitted for preliminary review.',
+        },
+        {
+          index: '03.',
+          title: 'Purposes & Legal Basis',
+          description:
+            'Data are processed under Articles 5 and 6 of KVKK for preliminary clinical evaluation, appointment scheduling, patient communication, and legal obligations.',
+        },
+        {
+          index: '04.',
+          title: 'Transfers & Security',
+          description:
+            'Personal and health data are never shared for commercial purposes and are protected with technical and administrative safeguards including encrypted communication and restricted access.',
+        },
+        {
+          index: '05.',
+          title: 'Retention Period',
+          description:
+            'Data are retained only for the periods required by applicable health regulations and clinical care, then securely deleted or anonymized.',
+        },
+        {
+          index: '06.',
+          title: 'Your Rights (Article 11)',
+          description:
+            'You have the right to learn whether your data are processed, request information, seek correction or deletion, and object to unlawful processing.',
+        },
+      ],
+      controllerLabel: 'KVKK Requests & Contact',
+      controllerNote:
+        'You may submit requests regarding your rights under Law No. 6698 using the clinic address or phone number below.',
+    },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
       hours: 'Monday – Friday · 10:00 – 18:00\nSaturday · 10:00 – 14:00',
@@ -786,6 +955,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatments: 'Leistungen',
       diagnostics: 'Diagnostik',
       doctors: 'Facharzt',
+      kvkk: 'KVKK / Datenschutz',
       security: 'Sicherheit',
       portal: 'Arztportal',
       bookCta: 'Termin buchen',
@@ -1019,6 +1189,27 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       addingUser: 'Wird gespeichert...',
       removeUserButton: 'Zugriff entziehen',
       userValidationError: 'Bitte gültige E-Mail, Name, Fachrichtung und Passwort eingeben.',
+      treatmentsTab: 'Leistungen',
+      roleAdminLabel: 'Administrator',
+      roleUserLabel: 'Benutzer',
+      accessRoleLabel: 'Zugriffsrolle',
+      accessRoleHint: 'Benutzerkonten sehen ausschließlich den Bereich Termine & Röntgen.',
+      treatmentsHeading: 'Neue Leistung hinzufügen',
+      treatmentsSubheading: 'Änderungen hier werden im Bereich Leistungen auf der Website veröffentlicht.',
+      treatmentOrderLabel: 'Reihenfolge',
+      treatmentCodeLabel: 'Nr.',
+      treatmentTitleLabel: 'Titel',
+      treatmentTitlePlaceholder: 'z. B. Implantatgetragener Zahnersatz',
+      treatmentDurationLabel: 'Planung / Dauer',
+      treatmentDurationPlaceholder: 'z. B. Chirurgische Planung',
+      treatmentDescriptionLabel: 'Beschreibung',
+      treatmentDescriptionPlaceholder: 'Kurze Beschreibung für Patienten eingeben...',
+      addTreatmentButton: 'Leistung hinzufügen',
+      addingTreatment: 'Wird hinzugefügt...',
+      deleteTreatmentButton: 'Löschen',
+      treatmentAdded: 'Neue Leistung hinzugefügt.',
+      treatmentValidationError: 'Bitte Titel (mind. 2 Zeichen) und Beschreibung (mind. 5 Zeichen) eingeben.',
+      treatmentSaveError: 'Leistung konnte nicht gespeichert werden.',
     },
     doctorAuth: {
       title: 'Arzt-Login & Portalzugang',
@@ -1058,6 +1249,52 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       defaultMessage:
         'Guten Tag Praxis Dr. Muzaffer Aslan, ich benötige Unterstützung bei der Online-Terminbuchung.',
     },
+    kvkk: {
+      heading: 'Datenschutzhinweis (KVKK)',
+      subheading:
+        'Informationen über die Verarbeitung Ihrer personenbezogenen und gesundheitsbezogenen Daten gemäß Gesetz Nr. 6698 (KVKK).',
+      items: [
+        {
+          index: '01.',
+          title: 'Verantwortlicher',
+          description:
+            'Verantwortlicher für die Datenverarbeitung ist die Praxis von Dr. Öğr. Üyesi Muzaffer ASLAN gemäß den Bestimmungen des türkischen Datenschutzgesetzes Nr. 6698 (KVKK).',
+        },
+        {
+          index: '02.',
+          title: 'Verarbeitete Daten',
+          description:
+            'Identitätsdaten (Name), Kontaktdaten (E-Mail, optionale Telefonnummer), Terminnotizen sowie freiwillig hochgeladene Röntgenbilder und Fotos zur Vorabbeurteilung.',
+        },
+        {
+          index: '03.',
+          title: 'Zwecke & Rechtsgrundlage',
+          description:
+            'Die Verarbeitung erfolgt gemäß Art. 5 und 6 KVKK zur zahnmedizinischen Vorabbeurteilung, Terminplanung, Patientenkommunikation und Erfüllung gesetzlicher Pflichten.',
+        },
+        {
+          index: '04.',
+          title: 'Weitergabe & Sicherheit',
+          description:
+            'Ihre Daten werden nicht zu kommerziellen Zwecken weitergegeben und durch technische sowie organisatorische Maßnahmen (verschlüsselte Übertragung, Zugriffsschutz) gesichert.',
+        },
+        {
+          index: '05.',
+          title: 'Speicherdauer',
+          description:
+            'Personenbezogene Daten werden nur solange aufbewahrt, wie es gesetzliche Vorschriften und die Behandlung erfordern, und danach gelöscht oder anonymisiert.',
+        },
+        {
+          index: '06.',
+          title: 'Ihre Rechte (Artikel 11)',
+          description:
+            'Sie haben das Recht auf Auskunft, Berichtigung, Löschung sowie Widerspruch gegen eine unrechtmäßige Verarbeitung Ihrer personenbezogenen Daten.',
+        },
+      ],
+      controllerLabel: 'KVKK-Anfragen & Kontakt',
+      controllerNote:
+        'Anfragen im Rahmen des Gesetzes Nr. 6698 können Sie über die unten genannte Praxisadresse oder Telefonnummer einreichen.',
+    },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
       hours: 'Montag – Freitag · 10:00 – 18:00\nSamstag · 10:00 – 14:00',
@@ -1072,6 +1309,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatments: 'العلاجات',
       diagnostics: 'الأشعة',
       doctors: 'الطبيب',
+      kvkk: 'KVKK / الخصوصية',
       security: 'الأمان',
       portal: 'لوحة الطبيب',
       bookCta: 'احجز موعداً',
@@ -1298,6 +1536,27 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       addingUser: 'جارٍ الحفظ...',
       removeUserButton: 'إزالة الصلاحية',
       userValidationError: 'يرجى إدخال بريد إلكتروني واسم ومسمى وكلمة مرور صالحة.',
+      treatmentsTab: 'العلاجات',
+      roleAdminLabel: 'مدير',
+      roleUserLabel: 'مستخدم',
+      accessRoleLabel: 'نوع الصلاحية',
+      accessRoleHint: 'حسابات المستخدم العادية يمكنها فقط عرض وإدارة قسم المواعيد والأشعة.',
+      treatmentsHeading: 'إضافة علاج جديد',
+      treatmentsSubheading: 'التغييرات هنا تظهر مباشرة في قسم العلاجات على الموقع.',
+      treatmentOrderLabel: 'الترتيب',
+      treatmentCodeLabel: 'الرقم',
+      treatmentTitleLabel: 'عنوان العلاج',
+      treatmentTitlePlaceholder: 'مثال: تركيبات مدعومة بالزرعات',
+      treatmentDurationLabel: 'التخطيط / المدة',
+      treatmentDurationPlaceholder: 'مثال: تخطيط جراحي',
+      treatmentDescriptionLabel: 'الوصف',
+      treatmentDescriptionPlaceholder: 'اكتب وصفاً موجزاً للعلاج...',
+      addTreatmentButton: 'إضافة علاج',
+      addingTreatment: 'جارٍ الإضافة...',
+      deleteTreatmentButton: 'حذف',
+      treatmentAdded: 'تمت إضافة العلاج الجديد.',
+      treatmentValidationError: 'يرجى إدخال عنوان (حرفان على الأقل) ووصف (5 أحرف على الأقل).',
+      treatmentSaveError: 'تعذر حفظ العلاج.',
     },
     doctorAuth: {
       title: 'دخول الطبيب والوصول للوحة التحكم',
@@ -1335,6 +1594,52 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     whatsapp: {
       floatingLabel: 'دعم واتساب',
       defaultMessage: 'مرحباً عيادة د. مظفر أصلان، أحتاج إلى مساعدة بخصوص حجز موعد إلكتروني.',
+    },
+    kvkk: {
+      heading: 'إشعار حماية البيانات الشخصية (KVKK)',
+      subheading:
+        'معلومات حول معالجة بياناتكم الشخصية والصحية وفقاً للقانون رقم 6698 لحماية البيانات الشخصية (KVKK).',
+      items: [
+        {
+          index: '01.',
+          title: 'مسؤول البيانات',
+          description:
+            'تتم معالجة بياناتكم الشخصية من قِبل عيادة د. مظفر أصلان بصفتها مسؤول البيانات وفقاً لأحكام القانون التركي رقم 6698 (KVKK).',
+        },
+        {
+          index: '02.',
+          title: 'البيانات التي تتم معالجتها',
+          description:
+            'بيانات الهوية (الاسم الكامل)، ومعلومات الاتصال (البريد الإلكتروني والهاتف اختيارياً)، وملاحظات الموعد، وصور الأشعة أو الصور الفموية المرفوعة للتقييم الأولي.',
+        },
+        {
+          index: '03.',
+          title: 'أغراض المعالجة والأساس القانوني',
+          description:
+            'تُعالج البيانات بموجب المادتين 5 و6 من قانون KVKK لأغراض التقييم الطبي المبدئي وتنظيم المواعيد والتواصل مع المريض والوفاء بالالتزامات القانونية.',
+        },
+        {
+          index: '04.',
+          title: 'مشاركة البيانات والأمان',
+          description:
+            'لا تتم مشاركة البيانات الشخصية أو الصحية لأغراض تجارية، وتُحمى بتدابير تقنية وإدارية تشمل الاتصال المشفر وضبط صلاحيات الوصول.',
+        },
+        {
+          index: '05.',
+          title: 'مدة الاحتفاظ بالبيانات',
+          description:
+            'يُحتفظ بالبيانات للمدة التي تقتضيها اللوائح الصحية المعمول بها ومدة تقديم الخدمة فقط، ثم تُحذف أو تُجهّل هويتها بصورة آمنة.',
+        },
+        {
+          index: '06.',
+          title: 'حقوق صاحب البيانات (المادة 11)',
+          description:
+            'يحق لكم الاستفسار عن معالجة بياناتكم وطلب معلومات عنها أو تصحيحها أو حذفها والاعتراض على أي معالجة غير قانونية.',
+        },
+      ],
+      controllerLabel: 'طلبات KVKK والتواصل',
+      controllerNote:
+        'يمكنكم تقديم طلباتكم المتعلقة بحقوقكم بموجب القانون رقم 6698 عبر عنوان العيادة أو رقم الهاتف الموضح أدناه.',
     },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',

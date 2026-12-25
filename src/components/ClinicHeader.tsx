@@ -42,6 +42,12 @@ export function ClinicHeader({ t, isAdmin, onBookClick, onDoctorLoginClick }: Cl
           >
             {t.nav.doctors}
           </a>
+          <a
+            href="#kvkk"
+            className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+          >
+            {t.nav.kvkk}
+          </a>
         </nav>
 
         {/* Zone 3: Randevu Al + Hekim Girişi */}
@@ -81,6 +87,9 @@ export function ClinicHeader({ t, isAdmin, onBookClick, onDoctorLoginClick }: Cl
             </a>
             <a href="#doctors" onClick={() => setMobileOpen(false)} className="py-1">
               {t.nav.doctors}
+            </a>
+            <a href="#kvkk" onClick={() => setMobileOpen(false)} className="py-1">
+              {t.nav.kvkk}
             </a>
             <a
               href="#appointment"

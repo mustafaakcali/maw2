@@ -21,8 +21,20 @@ public sealed record AuthorizedUserRow(
     string Email,
     string DisplayName,
     string RoleTitle,
+    string AccessRole,
     string PasswordHash,
     int IsPrimaryAdmin,
+    string CreatedAt,
+    string UpdatedAt
+);
+
+public sealed record TreatmentRow(
+    string Id,
+    int SortOrder,
+    string CodeLabel,
+    string Title,
+    string Duration,
+    string Description,
     string CreatedAt,
     string UpdatedAt
 );
@@ -184,6 +196,7 @@ public sealed class DatabaseService
                             email TEXT UNIQUE NOT NULL,
                             display_name TEXT NOT NULL,
                             role_title TEXT NOT NULL,
+                            access_role TEXT NOT NULL DEFAULT 'admin',
                             password_hash TEXT NOT NULL,
                             is_primary_admin INTEGER NOT NULL DEFAULT 0,
                             created_at TEXT NOT NULL,
@@ -199,8 +212,47 @@ public sealed class DatabaseService
                             size_bytes INTEGER NOT NULL,
                             updated_at TEXT NOT NULL
                         );
+
+                        CREATE TABLE IF NOT EXISTS treatments (
+                            id TEXT PRIMARY KEY,
+                            sort_order INTEGER NOT NULL DEFAULT 0,
+                            code_label TEXT NOT NULL,
+                            title TEXT NOT NULL,
+                            duration TEXT NOT NULL,
+                            description TEXT NOT NULL,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_treatments_order ON treatments(sort_order);
                     ";
                     cmd.ExecuteNonQuery();
+                }
+
+                // Safe migration for existing doctors.db missing access_role column
+                var hasAccessRoleCol = false;
+                using (var colCmd = docConn.CreateCommand())
+                {
+                    colCmd.CommandText = "PRAGMA table_info(authorized_users)";
+                    using var colReader = colCmd.ExecuteReader();
+                    while (colReader.Read())
+                    {
+                        if (string.Equals(colReader.GetString(1), "access_role", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasAccessRoleCol = true;
+                            break;
+                        }
+                    }
+                }
+                if (!hasAccessRoleCol)
+                {
+                    using var alterCmd = docConn.CreateCommand();
+                    alterCmd.CommandText = "ALTER TABLE authorized_users ADD COLUMN access_role TEXT NOT NULL DEFAULT 'admin'";
+                    alterCmd.ExecuteNonQuery();
+                }
+                using (var fixAdmin = docConn.CreateCommand())
+                {
+                    fixAdmin.CommandText = "UPDATE authorized_users SET access_role = 'admin' WHERE is_primary_admin = 1";
+                    fixAdmin.ExecuteNonQuery();
                 }
 
                 var now = DateTime.UtcNow.ToString("o");
@@ -242,14 +294,45 @@ public sealed class DatabaseService
                         using var insAdmin = docConn.CreateCommand();
                         insAdmin.CommandText = @"
                             INSERT INTO authorized_users (
-                                id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at
-                            ) VALUES ($id, $email, $name, $role, '', 1, $now, $now)";
+                                id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at
+                            ) VALUES ($id, $email, $name, $role, 'admin', '', 1, $now, $now)";
                         insAdmin.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
                         insAdmin.Parameters.AddWithValue("$email", PrimaryAdminEmail);
                         insAdmin.Parameters.AddWithValue("$name", "Dr. Öğr. Üyesi Muzaffer ASLAN");
                         insAdmin.Parameters.AddWithValue("$role", "Ana Klinik Yöneticisi");
                         insAdmin.Parameters.AddWithValue("$now", now);
                         insAdmin.ExecuteNonQuery();
+                    }
+                }
+
+                using (var treatCountCmd = docConn.CreateCommand())
+                {
+                    treatCountCmd.CommandText = "SELECT COUNT(*) FROM treatments";
+                    var treatCount = Convert.ToInt64(treatCountCmd.ExecuteScalar() ?? 0);
+                    if (treatCount == 0)
+                    {
+                        var seeds = new[]
+                        {
+                            ("implant", 1, "01.", "Dijital Kılavuzlu İmplantoloji", "45–60 dk planlama", "3 boyutlu kemik yoğunluğu analizi ve kişiye özel cerrahi plaklar ile dikişsiz, yüksek hassasiyetli implant uygulamaları."),
+                            ("aesthetic", 2, "02.", "Zigoma (zigomatik) implant", "Cerrahi planlama", "Üst çene kemiğinde ileri derecede erime olduğu için standart diş implantlarının yapılamadığı durumlarda, desteği doğrudan elmacık (zigoma) kemiğinden alan uzun implant sistemidir."),
+                            ("orthodontics", 3, "03.", "Şeffaf Plak & Ortodonti", "Dijital simülasyon", "Ağız içi tarayıcı ile alınan ölçüler sayesinde tedavi sonu diş dizilimini ilk seansta görerek şeffaf plak tedavisi."),
+                            ("endodontics", 4, "04.", "Mikroskobik Kanal & Koruyucu Tedavi", "Tek seans protokol", "Kök ucu görüntüleme ve yüksek büyütmeli endodontik mikroskop ile ağrısız, diş dokusunu koruyan müdahaleler."),
+                        };
+                        foreach (var (sId, sOrder, sCode, sTitle, sDur, sDesc) in seeds)
+                        {
+                            using var insT = docConn.CreateCommand();
+                            insT.CommandText = @"
+                                INSERT INTO treatments (id, sort_order, code_label, title, duration, description, created_at, updated_at)
+                                VALUES ($id, $order, $code, $title, $dur, $desc, $now, $now)";
+                            insT.Parameters.AddWithValue("$id", sId);
+                            insT.Parameters.AddWithValue("$order", sOrder);
+                            insT.Parameters.AddWithValue("$code", sCode);
+                            insT.Parameters.AddWithValue("$title", sTitle);
+                            insT.Parameters.AddWithValue("$dur", sDur);
+                            insT.Parameters.AddWithValue("$desc", sDesc);
+                            insT.Parameters.AddWithValue("$now", now);
+                            insT.ExecuteNonQuery();
+                        }
                     }
                 }
             }
@@ -307,13 +390,16 @@ public sealed class DatabaseService
 
     // ---------- Authorized Users ----------
 
+    public static string ResolveAccessRole(AuthorizedUserRow user) =>
+        user.IsPrimaryAdmin == 1 ? "admin" : (user.AccessRole == "user" ? "user" : "admin");
+
     public AuthorizedUserRow? GetAuthorizedUserByEmail(string email)
     {
         lock (_lock)
         {
             using var conn = OpenConnection(DoctorsDbPath);
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at FROM authorized_users WHERE email = $email";
+            cmd.CommandText = "SELECT id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at FROM authorized_users WHERE email = $email";
             cmd.Parameters.AddWithValue("$email", email.Trim().ToLowerInvariant());
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
@@ -327,7 +413,7 @@ public sealed class DatabaseService
         {
             using var conn = OpenConnection(DoctorsDbPath);
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at FROM authorized_users WHERE id = $id";
+            cmd.CommandText = "SELECT id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at FROM authorized_users WHERE id = $id";
             cmd.Parameters.AddWithValue("$id", id);
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
@@ -342,7 +428,7 @@ public sealed class DatabaseService
             var list = new List<AuthorizedUserRow>();
             using var conn = OpenConnection(DoctorsDbPath);
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT id, email, display_name, role_title, '' AS password_hash, is_primary_admin, created_at, updated_at FROM authorized_users ORDER BY is_primary_admin DESC, created_at ASC";
+            cmd.CommandText = "SELECT id, email, display_name, role_title, access_role, '' AS password_hash, is_primary_admin, created_at, updated_at FROM authorized_users ORDER BY is_primary_admin DESC, created_at ASC";
             using var r = cmd.ExecuteReader();
             while (r.Read()) list.Add(ReadUser(r));
             return list;
@@ -378,9 +464,10 @@ public sealed class DatabaseService
         return GetAuthorizedUserById(primary.Id)!;
     }
 
-    public AuthorizedUserRow CreateAuthorizedUser(string email, string displayName, string roleTitle, string password)
+    public AuthorizedUserRow CreateAuthorizedUser(string email, string displayName, string roleTitle, string accessRole, string password)
     {
         var cleanEmail = email.Trim().ToLowerInvariant();
+        var normalizedRole = accessRole == "admin" ? "admin" : "user";
         if (GetAuthorizedUserByEmail(cleanEmail) is not null)
             throw new InvalidOperationException("User with this email already exists.");
 
@@ -394,17 +481,37 @@ public sealed class DatabaseService
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 INSERT INTO authorized_users (
-                    id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at
-                ) VALUES ($id, $email, $name, $role, $hash, 0, $now, $now)";
+                    id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at
+                ) VALUES ($id, $email, $name, $role, $access, $hash, 0, $now, $now)";
             cmd.Parameters.AddWithValue("$id", id);
             cmd.Parameters.AddWithValue("$email", cleanEmail);
             cmd.Parameters.AddWithValue("$name", displayName);
             cmd.Parameters.AddWithValue("$role", roleTitle);
+            cmd.Parameters.AddWithValue("$access", normalizedRole);
             cmd.Parameters.AddWithValue("$hash", hashed);
             cmd.Parameters.AddWithValue("$now", now);
             cmd.ExecuteNonQuery();
         }
-        return new AuthorizedUserRow(id, cleanEmail, displayName, roleTitle, "", 0, now, now);
+        return new AuthorizedUserRow(id, cleanEmail, displayName, roleTitle, normalizedRole, "", 0, now, now);
+    }
+
+    public AuthorizedUserRow? UpdateAuthorizedUserRole(string id, string accessRole)
+    {
+        var existing = GetAuthorizedUserById(id);
+        if (existing is null || existing.IsPrimaryAdmin == 1) return null;
+        var normalizedRole = accessRole == "admin" ? "admin" : "user";
+        var now = DateTime.UtcNow.ToString("o");
+        lock (_lock)
+        {
+            using var conn = OpenConnection(DoctorsDbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE authorized_users SET access_role = $role, updated_at = $now WHERE id = $id AND is_primary_admin = 0";
+            cmd.Parameters.AddWithValue("$role", normalizedRole);
+            cmd.Parameters.AddWithValue("$now", now);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        return existing with { AccessRole = normalizedRole, PasswordHash = "", UpdatedAt = now };
     }
 
     public bool DeleteAuthorizedUser(string id)
@@ -729,9 +836,105 @@ public sealed class DatabaseService
         return existing;
     }
 
+    public List<TreatmentRow> ListTreatments()
+    {
+        lock (_lock)
+        {
+            var list = new List<TreatmentRow>();
+            using var conn = OpenConnection(DoctorsDbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, sort_order, code_label, title, duration, description, created_at, updated_at FROM treatments ORDER BY sort_order ASC, created_at ASC";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(ReadTreatment(r));
+            return list;
+        }
+    }
+
+    public TreatmentRow? GetTreatmentById(string id)
+    {
+        lock (_lock)
+        {
+            using var conn = OpenConnection(DoctorsDbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, sort_order, code_label, title, duration, description, created_at, updated_at FROM treatments WHERE id = $id";
+            cmd.Parameters.AddWithValue("$id", id);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            return ReadTreatment(r);
+        }
+    }
+
+    public TreatmentRow CreateTreatment(int sortOrder, string codeLabel, string title, string duration, string description)
+    {
+        var id = Guid.NewGuid().ToString();
+        var now = DateTime.UtcNow.ToString("o");
+        lock (_lock)
+        {
+            using var conn = OpenConnection(DoctorsDbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO treatments (id, sort_order, code_label, title, duration, description, created_at, updated_at)
+                VALUES ($id, $order, $code, $title, $dur, $desc, $now, $now)";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.Parameters.AddWithValue("$order", sortOrder);
+            cmd.Parameters.AddWithValue("$code", codeLabel);
+            cmd.Parameters.AddWithValue("$title", title);
+            cmd.Parameters.AddWithValue("$dur", duration);
+            cmd.Parameters.AddWithValue("$desc", description);
+            cmd.Parameters.AddWithValue("$now", now);
+            cmd.ExecuteNonQuery();
+        }
+        return new TreatmentRow(id, sortOrder, codeLabel, title, duration, description, now, now);
+    }
+
+    public TreatmentRow? UpdateTreatment(string id, int sortOrder, string codeLabel, string title, string duration, string description)
+    {
+        var existing = GetTreatmentById(id);
+        if (existing is null) return null;
+        var now = DateTime.UtcNow.ToString("o");
+        lock (_lock)
+        {
+            using var conn = OpenConnection(DoctorsDbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                UPDATE treatments
+                SET sort_order = $order, code_label = $code, title = $title, duration = $dur, description = $desc, updated_at = $now
+                WHERE id = $id";
+            cmd.Parameters.AddWithValue("$order", sortOrder);
+            cmd.Parameters.AddWithValue("$code", codeLabel);
+            cmd.Parameters.AddWithValue("$title", title);
+            cmd.Parameters.AddWithValue("$dur", duration);
+            cmd.Parameters.AddWithValue("$desc", description);
+            cmd.Parameters.AddWithValue("$now", now);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        return existing with { SortOrder = sortOrder, CodeLabel = codeLabel, Title = title, Duration = duration, Description = description, UpdatedAt = now };
+    }
+
+    public bool DeleteTreatment(string id)
+    {
+        var existing = GetTreatmentById(id);
+        if (existing is null) return false;
+        lock (_lock)
+        {
+            using var conn = OpenConnection(DoctorsDbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM treatments WHERE id = $id";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        return true;
+    }
+
     private static AuthorizedUserRow ReadUser(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
-        r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetString(7)
+        r.GetString(4), r.GetString(5), r.GetInt32(6), r.GetString(7), r.GetString(8)
+    );
+
+    private static TreatmentRow ReadTreatment(SqliteDataReader r) => new(
+        r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3),
+        r.GetString(4), r.GetString(5), r.GetString(6), r.GetString(7)
     );
 
     private static AttachmentRow ReadAttachment(SqliteDataReader r) => new(

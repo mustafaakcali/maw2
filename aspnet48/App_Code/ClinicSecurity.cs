@@ -293,6 +293,7 @@ public static class ClinicSecurity
         payload["email"] = user.Email;
         payload["displayName"] = user.DisplayName;
         payload["roleTitle"] = user.RoleTitle;
+        payload["accessRole"] = ClinicStore.ResolveAccessRole(user);
         payload["isPrimaryAdmin"] = user.IsPrimaryAdmin;
         payload["exp"] = NowUnixMs() + SessionTtlMs;
         return SignToken(payload);

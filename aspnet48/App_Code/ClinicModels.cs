@@ -21,8 +21,21 @@ public class AuthorizedUserData
     public string Email { get; set; }
     public string DisplayName { get; set; }
     public string RoleTitle { get; set; }
+    public string AccessRole { get; set; }
     public string PasswordHash { get; set; }
     public bool IsPrimaryAdmin { get; set; }
+    public string CreatedAt { get; set; }
+    public string UpdatedAt { get; set; }
+}
+
+public class TreatmentData
+{
+    public string Id { get; set; }
+    public int SortOrder { get; set; }
+    public string CodeLabel { get; set; }
+    public string Title { get; set; }
+    public string Duration { get; set; }
+    public string Description { get; set; }
     public string CreatedAt { get; set; }
     public string UpdatedAt { get; set; }
 }
@@ -42,11 +55,13 @@ public class DoctorsDatabaseData
     public DoctorProfileData Profile { get; set; }
     public List<AuthorizedUserData> Users { get; set; }
     public List<HeroSlideData> HeroSlides { get; set; }
+    public List<TreatmentData> Treatments { get; set; }
 
     public DoctorsDatabaseData()
     {
         Users = new List<AuthorizedUserData>();
         HeroSlides = new List<HeroSlideData>();
+        Treatments = new List<TreatmentData>();
     }
 }
 

@@ -61,11 +61,14 @@ export interface DoctorProfile {
   updatedAt?: string;
 }
 
+export type AccessRole = 'admin' | 'user';
+
 export interface AuthorizedUserSummary {
   id: string;
   email: string;
   displayName: string;
   roleTitle: string;
+  accessRole: AccessRole;
   isPrimaryAdmin: boolean;
   createdAt: string;
 }
@@ -80,4 +83,14 @@ export interface HeroSlideInfo {
   isCustom: boolean;
   url: string | null;
   updatedAt: string | null;
+}
+
+export interface TreatmentItemRecord {
+  id: string;
+  sortOrder: number;
+  codeLabel: string;
+  title: string;
+  duration: string;
+  description: string;
+  updatedAt?: string;
 }

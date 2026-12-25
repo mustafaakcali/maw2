@@ -114,8 +114,20 @@ static object SerializeUser(AuthorizedUserRow u) => new
     email = u.Email,
     displayName = u.DisplayName,
     roleTitle = u.RoleTitle,
+    accessRole = DatabaseService.ResolveAccessRole(u),
     isPrimaryAdmin = u.IsPrimaryAdmin == 1,
     createdAt = u.CreatedAt
+};
+
+static object SerializeTreatment(TreatmentRow r) => new
+{
+    id = r.Id,
+    sortOrder = r.SortOrder,
+    codeLabel = r.CodeLabel,
+    title = r.Title,
+    duration = r.Duration,
+    description = r.Description,
+    updatedAt = r.UpdatedAt
 };
 
 static object SerializeProfile(DoctorProfileRow r) => new
@@ -315,9 +327,16 @@ api.MapGet("/hero-slides/{slot:int}", (int slot, DatabaseService db, HttpContext
     return Results.File(binPath, row.DetectedMime);
 });
 
-// Public Clinic Profile
+// Public Clinic Profile & Treatments
 api.MapGet("/clinic/public", (DatabaseService db) =>
-    Results.Ok(new { profile = SerializeProfile(db.GetDoctorProfile()) }));
+    Results.Ok(new
+    {
+        profile = SerializeProfile(db.GetDoctorProfile()),
+        treatments = db.ListTreatments().Select(SerializeTreatment)
+    }));
+
+api.MapGet("/treatments", (DatabaseService db) =>
+    Results.Ok(new { treatments = db.ListTreatments().Select(SerializeTreatment) }));
 
 // Doctor Auth
 api.MapGet("/auth/status", (DatabaseService db) =>
@@ -700,13 +719,19 @@ api.MapDelete("/doctor/appointments/{id}", (string id, HttpRequest req, Database
 
 api.MapGet("/doctor/profile", (HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
     return Results.Ok(new { profile = SerializeProfile(db.GetDoctorProfile()) });
 });
 
 api.MapPut("/doctor/profile", (JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
 
     static string TrimCap(string v, int max) => v.Trim().Length > max ? v.Trim()[..max] : v.Trim();
 
@@ -741,7 +766,10 @@ api.MapPut("/doctor/profile", (JsonElement body, HttpRequest req, DatabaseServic
 
 api.MapPost("/doctor/hero-slides/{slot:int}", async (int slot, HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
     if (slot is < 1 or > 4)
         return Results.BadRequest(new { error = "Slide slot must be between 1 and 4." });
     if (!req.HasFormContentType)
@@ -759,7 +787,10 @@ api.MapPost("/doctor/hero-slides/{slot:int}", async (int slot, HttpRequest req, 
 
 api.MapPost("/doctor/hero-slides-json/{slot:int}", async (int slot, JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
     if (slot is < 1 or > 4)
         return Results.BadRequest(new { error = "Slide slot must be between 1 and 4." });
 
@@ -781,7 +812,10 @@ api.MapPost("/doctor/hero-slides-json/{slot:int}", async (int slot, JsonElement 
 
 api.MapDelete("/doctor/hero-slides/{slot:int}", (int slot, HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
     if (slot is < 1 or > 4)
         return Results.BadRequest(new { error = "Slide slot must be between 1 and 4." });
 
@@ -798,21 +832,97 @@ api.MapDelete("/doctor/hero-slides/{slot:int}", (int slot, HttpRequest req, Data
     return Results.Ok(new { slides = SerializeHeroSlides(db) });
 });
 
+api.MapGet("/doctor/treatments", (HttpRequest req, DatabaseService db, SecurityService sec) =>
+{
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
+    return Results.Ok(new { treatments = db.ListTreatments().Select(SerializeTreatment) });
+});
+
+api.MapPost("/doctor/treatments", (JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
+{
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
+
+    static string TrimCap(string v, int max) => v.Trim().Length > max ? v.Trim()[..max] : v.Trim();
+    var sortOrder = body.TryGetProperty("sortOrder", out var soEl) && soEl.TryGetInt32(out var parsed) && parsed is >= 0 and <= 999
+        ? parsed
+        : db.ListTreatments().Count + 1;
+    var codeLabel = TrimCap(GetStr(body, "codeLabel"), 12);
+    if (string.IsNullOrEmpty(codeLabel)) codeLabel = $"{sortOrder:00}.";
+    var title = TrimCap(GetStr(body, "title"), 120);
+    var duration = TrimCap(GetStr(body, "duration"), 60);
+    var description = TrimCap(GetStr(body, "description"), 600);
+
+    if (title.Length < 2 || description.Length < 5)
+        return Results.BadRequest(new { error = "Tedavi başlığı (en az 2 karakter) ve açıklaması (en az 5 karakter) zorunludur." });
+
+    var created = db.CreateTreatment(sortOrder, codeLabel, title, duration, description);
+    return Results.Json(new { treatment = SerializeTreatment(created), treatments = db.ListTreatments().Select(SerializeTreatment) }, statusCode: StatusCodes.Status201Created);
+});
+
+api.MapPut("/doctor/treatments/{id}", (string id, JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
+{
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
+
+    static string TrimCap(string v, int max) => v.Trim().Length > max ? v.Trim()[..max] : v.Trim();
+    var sortOrder = body.TryGetProperty("sortOrder", out var soEl) && soEl.TryGetInt32(out var parsed) && parsed is >= 0 and <= 999
+        ? parsed
+        : 1;
+    var codeLabel = TrimCap(GetStr(body, "codeLabel"), 12);
+    if (string.IsNullOrEmpty(codeLabel)) codeLabel = $"{sortOrder:00}.";
+    var title = TrimCap(GetStr(body, "title"), 120);
+    var duration = TrimCap(GetStr(body, "duration"), 60);
+    var description = TrimCap(GetStr(body, "description"), 600);
+
+    if (title.Length < 2 || description.Length < 5)
+        return Results.BadRequest(new { error = "Tedavi başlığı (en az 2 karakter) ve açıklaması (en az 5 karakter) zorunludur." });
+
+    var updated = db.UpdateTreatment(id, sortOrder, codeLabel, title, duration, description);
+    if (updated is null) return Results.NotFound(new { error = "Tedavi kaydı bulunamadı." });
+    return Results.Ok(new { treatment = SerializeTreatment(updated), treatments = db.ListTreatments().Select(SerializeTreatment) });
+});
+
+api.MapDelete("/doctor/treatments/{id}", (string id, HttpRequest req, DatabaseService db, SecurityService sec) =>
+{
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (!db.DeleteTreatment(id)) return Results.NotFound(new { error = "Tedavi kaydı bulunamadı." });
+    return Results.Ok(new { deleted = true, treatments = db.ListTreatments().Select(SerializeTreatment) });
+});
+
 api.MapGet("/doctor/users", (HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
     return Results.Ok(new { users = db.ListAuthorizedUsers().Select(SerializeUser) });
 });
 
 api.MapPost("/doctor/users", (JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
-    if (AuthenticateDoctor(req, db, sec) is null) return UnauthorizedDoctor(req);
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
 
     var email = GetStr(body, "email").Trim().ToLowerInvariant();
     var displayName = GetStr(body, "displayName").Trim();
     if (displayName.Length > 80) displayName = displayName[..80];
     var roleTitle = GetStr(body, "roleTitle").Trim();
     if (roleTitle.Length > 80) roleTitle = roleTitle[..80];
+    var accessRole = GetStr(body, "accessRole") == "admin" ? "admin" : "user";
     var password = GetStr(body, "password");
 
     if (!SecurityService.IsValidEmail(email) || email.Length > 120 ||
@@ -824,7 +934,7 @@ api.MapPost("/doctor/users", (JsonElement body, HttpRequest req, DatabaseService
 
     try
     {
-        var created = db.CreateAuthorizedUser(email, displayName, roleTitle, password);
+        var created = db.CreateAuthorizedUser(email, displayName, roleTitle, accessRole, password);
         return Results.Json(new { user = SerializeUser(created) }, statusCode: StatusCodes.Status201Created);
     }
     catch (Exception ex)
@@ -833,10 +943,31 @@ api.MapPost("/doctor/users", (JsonElement body, HttpRequest req, DatabaseService
     }
 });
 
+api.MapPatch("/doctor/users/{id}", (string id, JsonElement body, HttpRequest req, DatabaseService db, SecurityService sec) =>
+{
+    var doctor = AuthenticateDoctor(req, db, sec);
+    if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
+
+    var rawRole = GetStr(body, "accessRole");
+    if (rawRole is not ("admin" or "user"))
+        return Results.BadRequest(new { error = "Geçerli bir yetki türü gereklidir." });
+    if (doctor.Id == id)
+        return Results.BadRequest(new { error = "Kendi aktif oturumunuzun yetkisini değiştiremezsiniz." });
+
+    var updated = db.UpdateAuthorizedUserRole(id, rawRole);
+    return updated is null
+        ? Results.BadRequest(new { error = "Ana yöneticinin yetkisi değiştirilemez veya kullanıcı bulunamadı." })
+        : Results.Ok(new { user = SerializeUser(updated) });
+});
+
 api.MapDelete("/doctor/users/{id}", (string id, HttpRequest req, DatabaseService db, SecurityService sec) =>
 {
     var doctor = AuthenticateDoctor(req, db, sec);
     if (doctor is null) return UnauthorizedDoctor(req);
+    if (DatabaseService.ResolveAccessRole(doctor) != "admin")
+        return Results.Json(new { error = "Bu işlem için yönetici yetkisi gereklidir." }, statusCode: StatusCodes.Status403Forbidden);
     if (doctor.Id == id)
         return Results.BadRequest(new { error = "Cannot remove your own active session." });
 
