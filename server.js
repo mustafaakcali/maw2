@@ -135,6 +135,7 @@ async function initializeDatabases() {
       email TEXT UNIQUE NOT NULL,
       display_name TEXT NOT NULL,
       role_title TEXT NOT NULL,
+      access_role TEXT NOT NULL DEFAULT 'admin',
       password_hash TEXT NOT NULL,
       is_primary_admin INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
@@ -151,7 +152,26 @@ async function initializeDatabases() {
       size_bytes INTEGER NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS treatments (
+      id TEXT PRIMARY KEY,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      code_label TEXT NOT NULL,
+      title TEXT NOT NULL,
+      duration TEXT NOT NULL,
+      description TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_treatments_order ON treatments(sort_order);
   `);
+  const userCols = queryAll(doctorsDb, "PRAGMA table_info(authorized_users)");
+  const hasAccessRoleCol = userCols.some((c) => c.name === "access_role");
+  if (!hasAccessRoleCol) {
+    doctorsDb.run("ALTER TABLE authorized_users ADD COLUMN access_role TEXT NOT NULL DEFAULT 'admin'");
+  }
+  doctorsDb.run("UPDATE authorized_users SET access_role = 'admin' WHERE is_primary_admin = 1");
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const profileCountStmt = doctorsDb.prepare("SELECT COUNT(*) AS cnt FROM doctor_profiles");
   profileCountStmt.step();
@@ -187,8 +207,8 @@ async function initializeDatabases() {
   if (!hasPrimary) {
     const insertAdmin = doctorsDb.prepare(`
       INSERT INTO authorized_users (
-        id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+        id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 'admin', ?, 1, ?, ?)
     `);
     insertAdmin.run([
       crypto.randomUUID(),
@@ -200,6 +220,64 @@ async function initializeDatabases() {
       now
     ]);
     insertAdmin.free();
+  }
+  const treatmentCountStmt = doctorsDb.prepare("SELECT COUNT(*) AS cnt FROM treatments");
+  treatmentCountStmt.step();
+  const treatmentCount = Number(treatmentCountStmt.getAsObject().cnt || 0);
+  treatmentCountStmt.free();
+  if (treatmentCount === 0) {
+    const seedTreatments = [
+      {
+        id: "implant",
+        sortOrder: 1,
+        codeLabel: "01.",
+        title: "Dijital K\u0131lavuzlu \u0130mplantoloji",
+        duration: "45\u201360 dk planlama",
+        description: "3 boyutlu kemik yo\u011Funlu\u011Fu analizi ve ki\u015Fiye \xF6zel cerrahi plaklar ile diki\u015Fsiz, y\xFCksek hassasiyetli implant uygulamalar\u0131."
+      },
+      {
+        id: "aesthetic",
+        sortOrder: 2,
+        codeLabel: "02.",
+        title: "Zigoma (zigomatik) implant",
+        duration: "Cerrahi planlama",
+        description: "\xDCst \xE7ene kemi\u011Finde ileri derecede erime oldu\u011Fu i\xE7in standart di\u015F implantlar\u0131n\u0131n yap\u0131lamad\u0131\u011F\u0131 durumlarda, deste\u011Fi do\u011Frudan elmac\u0131k (zigoma) kemi\u011Finden alan uzun implant sistemidir."
+      },
+      {
+        id: "orthodontics",
+        sortOrder: 3,
+        codeLabel: "03.",
+        title: "\u015Eeffaf Plak & Ortodonti",
+        duration: "Dijital sim\xFClasyon",
+        description: "A\u011F\u0131z i\xE7i taray\u0131c\u0131 ile al\u0131nan \xF6l\xE7\xFCler sayesinde tedavi sonu di\u015F dizilimini ilk seansta g\xF6rerek \u015Feffaf plak tedavisi."
+      },
+      {
+        id: "endodontics",
+        sortOrder: 4,
+        codeLabel: "04.",
+        title: "Mikroskobik Kanal & Koruyucu Tedavi",
+        duration: "Tek seans protokol",
+        description: "K\xF6k ucu g\xF6r\xFCnt\xFCleme ve y\xFCksek b\xFCy\xFCtmeli endodontik mikroskop ile a\u011Fr\u0131s\u0131z, di\u015F dokusunu koruyan m\xFCdahaleler."
+      }
+    ];
+    const insertTreatment = doctorsDb.prepare(`
+      INSERT INTO treatments (
+        id, sort_order, code_label, title, duration, description, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const item of seedTreatments) {
+      insertTreatment.run([
+        item.id,
+        item.sortOrder,
+        item.codeLabel,
+        item.title,
+        item.duration,
+        item.description,
+        now,
+        now
+      ]);
+    }
+    insertTreatment.free();
   }
   persistDatabase(doctorsDb, DOCTORS_DB_PATH);
 }
@@ -279,7 +357,7 @@ function getAuthorizedUserById(id) {
 function listAuthorizedUsers() {
   return queryAll(
     getDoctorsDb(),
-    "SELECT id, email, display_name, role_title, is_primary_admin, created_at, updated_at FROM authorized_users ORDER BY is_primary_admin DESC, created_at ASC"
+    "SELECT id, email, display_name, role_title, access_role, is_primary_admin, created_at, updated_at FROM authorized_users ORDER BY is_primary_admin DESC, created_at ASC"
   );
 }
 function needsPrimaryBootstrap() {
@@ -311,15 +389,16 @@ function createAuthorizedUser(params) {
   if (existing) {
     throw new Error("User with this email already exists");
   }
+  const normalizedRole = params.accessRole === "admin" ? "admin" : "user";
   const id = crypto.randomUUID();
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const hashed = hashPassword(params.password);
   const stmt = db.prepare(`
     INSERT INTO authorized_users (
-      id, email, display_name, role_title, password_hash, is_primary_admin, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+      id, email, display_name, role_title, access_role, password_hash, is_primary_admin, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
   `);
-  stmt.run([id, cleanEmail, params.displayName, params.roleTitle, hashed, now, now]);
+  stmt.run([id, cleanEmail, params.displayName, params.roleTitle, normalizedRole, hashed, now, now]);
   stmt.free();
   persistDatabase(db, DOCTORS_DB_PATH);
   return {
@@ -327,8 +406,34 @@ function createAuthorizedUser(params) {
     email: cleanEmail,
     display_name: params.displayName,
     role_title: params.roleTitle,
+    access_role: normalizedRole,
     is_primary_admin: 0,
     created_at: now,
+    updated_at: now
+  };
+}
+function updateAuthorizedUserRole(id, accessRole) {
+  const db = getDoctorsDb();
+  const existing = getAuthorizedUserById(id);
+  if (!existing || existing.is_primary_admin === 1) {
+    return null;
+  }
+  const normalizedRole = accessRole === "admin" ? "admin" : "user";
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const stmt = db.prepare(
+    "UPDATE authorized_users SET access_role = ?, updated_at = ? WHERE id = ? AND is_primary_admin = 0"
+  );
+  stmt.run([normalizedRole, now, id]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return {
+    id: existing.id,
+    email: existing.email,
+    display_name: existing.display_name,
+    role_title: existing.role_title,
+    access_role: normalizedRole,
+    is_primary_admin: existing.is_primary_admin,
+    created_at: existing.created_at,
     updated_at: now
   };
 }
@@ -540,6 +645,75 @@ function deleteHeroSlide(slot) {
   stmt.free();
   persistDatabase(db, DOCTORS_DB_PATH);
   return existing;
+}
+function listTreatments() {
+  return queryAll(
+    getDoctorsDb(),
+    "SELECT * FROM treatments ORDER BY sort_order ASC, created_at ASC"
+  );
+}
+function getTreatmentById(id) {
+  return queryOne(
+    getDoctorsDb(),
+    "SELECT * FROM treatments WHERE id = ?",
+    [id]
+  );
+}
+function createTreatment(input) {
+  const db = getDoctorsDb();
+  const id = crypto.randomUUID();
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const stmt = db.prepare(`
+    INSERT INTO treatments (
+      id, sort_order, code_label, title, duration, description, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  stmt.run([
+    id,
+    input.sortOrder,
+    input.codeLabel,
+    input.title,
+    input.duration,
+    input.description,
+    now,
+    now
+  ]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return getTreatmentById(id);
+}
+function updateTreatment(id, input) {
+  const db = getDoctorsDb();
+  const existing = getTreatmentById(id);
+  if (!existing) return null;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const stmt = db.prepare(`
+    UPDATE treatments
+    SET sort_order = ?, code_label = ?, title = ?, duration = ?, description = ?, updated_at = ?
+    WHERE id = ?
+  `);
+  stmt.run([
+    input.sortOrder,
+    input.codeLabel,
+    input.title,
+    input.duration,
+    input.description,
+    now,
+    id
+  ]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return getTreatmentById(id);
+}
+function deleteTreatment(id) {
+  const db = getDoctorsDb();
+  const existing = getTreatmentById(id);
+  if (!existing) return false;
+  const stmt = db.prepare("DELETE FROM treatments WHERE id = ?");
+  stmt.run([id]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return true;
 }
 
 // server/mailer.ts
@@ -754,12 +928,17 @@ function verifyHmacToken(token) {
     return null;
   }
 }
+function resolveAccessRole(user) {
+  if (user.is_primary_admin === 1) return "admin";
+  return user.access_role === "user" ? "user" : "admin";
+}
 function issueDoctorSession(user) {
   const payload = {
     uid: user.id,
     email: user.email,
     displayName: user.display_name,
     roleTitle: user.role_title,
+    accessRole: resolveAccessRole(user),
     isPrimaryAdmin: user.is_primary_admin === 1,
     exp: Date.now() + TOKEN_TTL_MS
   };
@@ -877,14 +1056,44 @@ function requireDoctorSession(req, res, next) {
   req.doctorUser = user;
   next();
 }
+function requireAdminSession(req, res, next) {
+  const token = extractSessionToken(req);
+  if (!token) {
+    res.status(401).json({ error: "Doctor session token required." });
+    return;
+  }
+  const user = authenticateDoctorToken(token);
+  if (!user) {
+    res.status(401).json({ error: "Invalid or expired doctor session." });
+    return;
+  }
+  if (resolveAccessRole(user) !== "admin") {
+    res.status(403).json({ error: "Bu i\u015Flem i\xE7in y\xF6netici yetkisi gereklidir." });
+    return;
+  }
+  req.doctorUser = user;
+  next();
+}
 function serializeDoctorUser(user) {
   return {
     id: user.id,
     email: user.email,
     displayName: user.display_name,
     roleTitle: user.role_title,
+    accessRole: resolveAccessRole(user),
     isPrimaryAdmin: user.is_primary_admin === 1,
     createdAt: user.created_at
+  };
+}
+function serializeTreatment(row) {
+  return {
+    id: row.id,
+    sortOrder: row.sort_order,
+    codeLabel: row.code_label,
+    title: row.title,
+    duration: row.duration,
+    description: row.description,
+    updatedAt: row.updated_at
   };
 }
 function serializeProfile(row) {
@@ -1049,9 +1258,17 @@ async function startServer() {
   app.get("/api/clinic/public", (_req, res) => {
     try {
       const profile = getDoctorProfile();
-      res.json({ profile: serializeProfile(profile) });
+      const treatments = listTreatments().map(serializeTreatment);
+      res.json({ profile: serializeProfile(profile), treatments });
     } catch {
       res.status(500).json({ error: "Unable to load clinic profile." });
+    }
+  });
+  app.get("/api/treatments", (_req, res) => {
+    try {
+      res.json({ treatments: listTreatments().map(serializeTreatment) });
+    } catch {
+      res.status(500).json({ error: "Unable to load treatments." });
     }
   });
   app.get("/api/auth/status", (_req, res) => {
@@ -1497,11 +1714,11 @@ async function startServer() {
     }
     res.json({ deleted: true });
   });
-  app.get("/api/doctor/profile", requireDoctorSession, (_req, res) => {
+  app.get("/api/doctor/profile", requireAdminSession, (_req, res) => {
     const profile = getDoctorProfile();
     res.json({ profile: serializeProfile(profile) });
   });
-  app.put("/api/doctor/profile", requireDoctorSession, (req, res) => {
+  app.put("/api/doctor/profile", requireAdminSession, (req, res) => {
     const body = req.body;
     const fullName = typeof body.fullName === "string" ? body.fullName.trim().slice(0, 100) : "";
     const roleTitle = typeof body.roleTitle === "string" ? body.roleTitle.trim().slice(0, 120) : "";
@@ -1572,7 +1789,7 @@ async function startServer() {
   app.post(
     "/api/doctor/hero-slides/:slot",
     uploadLimiter,
-    requireDoctorSession,
+    requireAdminSession,
     (req, res, next) => {
       uploadMiddleware.single("file")(req, res, (err) => {
         if (err instanceof multer.MulterError) {
@@ -1603,7 +1820,7 @@ async function startServer() {
   app.post(
     "/api/doctor/hero-slides-json/:slot",
     uploadLimiter,
-    requireDoctorSession,
+    requireAdminSession,
     (req, res) => {
       const rawSlot = Array.isArray(req.params.slot) ? req.params.slot[0] : req.params.slot;
       const slot = Number(rawSlot);
@@ -1621,7 +1838,7 @@ async function startServer() {
   );
   app.delete(
     "/api/doctor/hero-slides/:slot",
-    requireDoctorSession,
+    requireAdminSession,
     (req, res) => {
       const rawSlot = Array.isArray(req.params.slot) ? req.params.slot[0] : req.params.slot;
       const slot = Number(rawSlot);
@@ -1640,14 +1857,93 @@ async function startServer() {
       res.json({ slides: serializeHeroSlides() });
     }
   );
-  app.get("/api/doctor/users", requireDoctorSession, (_req, res) => {
+  app.get("/api/doctor/treatments", requireAdminSession, (_req, res) => {
+    res.json({ treatments: listTreatments().map(serializeTreatment) });
+  });
+  app.post("/api/doctor/treatments", requireAdminSession, (req, res) => {
+    const body = req.body;
+    const rawSort = Number(body.sortOrder);
+    const sortOrder = Number.isFinite(rawSort) && rawSort >= 0 && rawSort <= 999 ? Math.round(rawSort) : listTreatments().length + 1;
+    const codeLabel = typeof body.codeLabel === "string" ? body.codeLabel.trim().slice(0, 12) : `${String(sortOrder).padStart(2, "0")}.`;
+    const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
+    const duration = typeof body.duration === "string" ? body.duration.trim().slice(0, 60) : "";
+    const description = typeof body.description === "string" ? body.description.trim().slice(0, 600) : "";
+    if (title.length < 2 || description.length < 5) {
+      res.status(400).json({ error: "Tedavi ba\u015Fl\u0131\u011F\u0131 (en az 2 karakter) ve a\xE7\u0131klamas\u0131 (en az 5 karakter) zorunludur." });
+      return;
+    }
+    const created = createTreatment({
+      sortOrder,
+      codeLabel: codeLabel || `${String(sortOrder).padStart(2, "0")}.`,
+      title,
+      duration,
+      description
+    });
+    res.status(201).json({
+      treatment: serializeTreatment(created),
+      treatments: listTreatments().map(serializeTreatment)
+    });
+  });
+  const handleUpdateTreatment = (req, res) => {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    const body = req.body;
+    const rawSort = Number(body.sortOrder);
+    const sortOrder = Number.isFinite(rawSort) && rawSort >= 0 && rawSort <= 999 ? Math.round(rawSort) : 1;
+    const codeLabel = typeof body.codeLabel === "string" ? body.codeLabel.trim().slice(0, 12) : "";
+    const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
+    const duration = typeof body.duration === "string" ? body.duration.trim().slice(0, 60) : "";
+    const description = typeof body.description === "string" ? body.description.trim().slice(0, 600) : "";
+    if (!id || title.length < 2 || description.length < 5) {
+      res.status(400).json({ error: "Tedavi ba\u015Fl\u0131\u011F\u0131 (en az 2 karakter) ve a\xE7\u0131klamas\u0131 (en az 5 karakter) zorunludur." });
+      return;
+    }
+    const updated = updateTreatment(id, {
+      sortOrder,
+      codeLabel: codeLabel || `${String(sortOrder).padStart(2, "0")}.`,
+      title,
+      duration,
+      description
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Tedavi kayd\u0131 bulunamad\u0131." });
+      return;
+    }
+    res.json({
+      treatment: serializeTreatment(updated),
+      treatments: listTreatments().map(serializeTreatment)
+    });
+  };
+  app.put("/api/doctor/treatments/:id", requireAdminSession, handleUpdateTreatment);
+  app.post("/api/doctor/treatments/:id/update", requireAdminSession, handleUpdateTreatment);
+  const handleDeleteTreatment = (req, res) => {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    if (!id) {
+      res.status(400).json({ error: "Ge\xE7ersiz tedavi kimli\u011Fi." });
+      return;
+    }
+    const deleted = deleteTreatment(id);
+    if (!deleted) {
+      res.status(404).json({ error: "Tedavi kayd\u0131 bulunamad\u0131." });
+      return;
+    }
+    res.json({
+      deleted: true,
+      treatments: listTreatments().map(serializeTreatment)
+    });
+  };
+  app.delete("/api/doctor/treatments/:id", requireAdminSession, handleDeleteTreatment);
+  app.post("/api/doctor/treatments/:id/delete", requireAdminSession, handleDeleteTreatment);
+  app.get("/api/doctor/users", requireAdminSession, (_req, res) => {
     const users = listAuthorizedUsers().map(serializeDoctorUser);
     res.json({ users });
   });
-  app.post("/api/doctor/users", requireDoctorSession, (req, res) => {
+  app.post("/api/doctor/users", requireAdminSession, (req, res) => {
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     const displayName = typeof req.body?.displayName === "string" ? req.body.displayName.trim().slice(0, 80) : "";
     const roleTitle = typeof req.body?.roleTitle === "string" ? req.body.roleTitle.trim().slice(0, 80) : "";
+    const accessRole = req.body?.accessRole === "admin" ? "admin" : "user";
     const password = typeof req.body?.password === "string" ? req.body.password : "";
     if (!EMAIL_PATTERN.test(email) || email.length > 120 || displayName.length < 2 || roleTitle.length < 2 || password.length < 8 || password.length > 128) {
       res.status(400).json({
@@ -1660,6 +1956,7 @@ async function startServer() {
         email,
         displayName,
         roleTitle,
+        accessRole,
         password
       });
       res.status(201).json({ user: serializeDoctorUser(created) });
@@ -1668,7 +1965,26 @@ async function startServer() {
       res.status(409).json({ error: msg });
     }
   });
-  app.delete("/api/doctor/users/:id", requireDoctorSession, (req, res) => {
+  app.patch("/api/doctor/users/:id", requireAdminSession, (req, res) => {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    const accessRole = req.body?.accessRole === "admin" ? "admin" : req.body?.accessRole === "user" ? "user" : null;
+    if (!id || !accessRole) {
+      res.status(400).json({ error: "Ge\xE7erli bir kullan\u0131c\u0131 kimli\u011Fi ve yetki t\xFCr\xFC gereklidir." });
+      return;
+    }
+    if (req.doctorUser?.id === id) {
+      res.status(400).json({ error: "Kendi aktif oturumunuzun yetkisini de\u011Fi\u015Ftiremezsiniz." });
+      return;
+    }
+    const updated = updateAuthorizedUserRole(id, accessRole);
+    if (!updated) {
+      res.status(400).json({ error: "Ana y\xF6neticinin yetkisi de\u011Fi\u015Ftirilemez veya kullan\u0131c\u0131 bulunamad\u0131." });
+      return;
+    }
+    res.json({ user: serializeDoctorUser(updated) });
+  });
+  app.delete("/api/doctor/users/:id", requireAdminSession, (req, res) => {
     const rawId = req.params.id;
     const id = Array.isArray(rawId) ? rawId[0] : rawId;
     if (!id) {
@@ -1703,8 +2019,23 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path2.resolve(process.cwd(), "dist");
-    app.use(express.static(distDir));
-    app.get("*", (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(`${path2.sep}index.html`) || filePath.endsWith("/index.html")) {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          } else if (filePath.includes(`${path2.sep}assets${path2.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          }
+        }
+      })
+    );
+    app.get("*", (req, res) => {
+      if (req.path.startsWith("/assets/") || req.path.startsWith("/src/assets/") || /\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|map|json)$/i.test(req.path)) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.sendFile(path2.resolve(distDir, "index.html"));
     });
   }

@@ -987,7 +987,35 @@ api.Map("{**catchAll}", () =>
 
 // Static SPA frontend from wwwroot/
 app.UseDefaultFiles();
-app.UseStaticFiles();
-app.MapFallbackToFile("index.html");
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var name = ctx.File.Name;
+        if (string.Equals(name, "index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+        }
+        else if (ctx.Context.Request.Path.StartsWithSegments("/assets"))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+    }
+});
+app.MapFallback(async context =>
+{
+    var p = context.Request.Path.Value ?? string.Empty;
+    if (p.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase) ||
+        p.StartsWith("/src/assets/", StringComparison.OrdinalIgnoreCase) ||
+        Path.HasExtension(p))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    context.Response.ContentType = "text/html; charset=utf-8";
+    context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+    var indexPath = Path.Combine(app.Environment.WebRootPath, "index.html");
+    await context.Response.SendFileAsync(indexPath);
+});
 
 app.Run();
