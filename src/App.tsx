@@ -389,10 +389,13 @@ export default function App() {
           />
 
           {/* KVKK Disclosure */}
-          <section id="kvkk" className="py-20 bg-white border-t border-slate-200 scroll-mt-20">
+          <section id="kvkk" className="py-16 sm:py-20 bg-[#F4F7FA] border-t border-slate-200 scroll-mt-20">
             <div className="max-w-6xl mx-auto px-6">
               <div className="max-w-3xl">
-                <h2 className="text-3xl font-semibold tracking-tight text-slate-900 text-balance">
+                <p className="text-xs sm:text-sm font-semibold text-[#0F5C54]">
+                  {t.kvkk.eyebrow}
+                </p>
+                <h2 className="mt-1.5 text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance">
                   {t.kvkk.heading}
                 </h2>
                 <p className="mt-3 text-base text-slate-600 leading-relaxed">
@@ -400,33 +403,54 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {t.kvkk.items.map((item) => (
-                  <article
-                    key={item.index}
-                    className="p-6 rounded-xl border border-slate-200 bg-[#F8FAF9]"
-                  >
-                    <span className="text-sm font-mono tabular-nums font-semibold text-[#0F5C54]">
-                      {item.index}
-                    </span>
-                    <h3 className="mt-2.5 text-lg font-semibold text-slate-900">{item.title}</h3>
-                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-                      {item.description}
-                    </p>
-                  </article>
-                ))}
+              <div className="mt-10 pt-10 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">
+                    {t.kvkk.purposesTitle}
+                  </h3>
+                  <p className="mt-3 text-sm text-slate-600 leading-relaxed">
+                    {t.kvkk.purposesBody}
+                  </p>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">
+                    {t.kvkk.securityTitle}
+                  </h3>
+                  <p className="mt-3 text-sm text-slate-600 leading-relaxed">
+                    {t.kvkk.securityBody}
+                  </p>
+                </div>
               </div>
 
-              <div className="mt-8 p-6 rounded-xl border border-slate-200 bg-[#F8FAF9] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-slate-900">{t.kvkk.controllerLabel}</p>
-                  <p className="text-sm text-slate-600">{t.kvkk.controllerNote}</p>
-                </div>
-                <div className="text-xs text-slate-600 space-y-1 sm:text-right shrink-0">
-                  <p className="font-medium text-slate-900">{displayDoctorName}</p>
-                  <p>{displayAddress}</p>
-                  <p className="font-mono tabular-nums">{displayPhone}</p>
-                </div>
+              <div className="mt-10 pt-10 border-t border-slate-200">
+                <h3 className="text-lg font-semibold text-slate-900">
+                  {t.kvkk.rightsHeading}
+                </h3>
+                <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-3">
+                  {t.kvkk.rights.map((right) => (
+                    <li
+                      key={right.index}
+                      className="flex items-start gap-2 text-sm text-slate-600 leading-relaxed"
+                    >
+                      <span className="font-mono tabular-nums text-slate-500 shrink-0">
+                        {right.index}
+                      </span>
+                      <span>{right.text}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="mt-8 text-xs sm:text-sm text-slate-600">
+                  {t.kvkk.contactPrefix}{' '}
+                  <a
+                    href="mailto:info@drmuzafferaslan.com"
+                    className="font-semibold text-slate-900 hover:text-[#0F5C54] transition-colors"
+                  >
+                    info@drmuzafferaslan.com
+                  </a>
+                  {' · '}
+                  <span>{displayAddress}</span>
+                </p>
               </div>
             </div>
           </section>

@@ -222,15 +222,19 @@ export interface TranslationPack {
     defaultMessage: string;
   };
   kvkk: {
+    eyebrow: string;
     heading: string;
     subheading: string;
-    items: Array<{
+    purposesTitle: string;
+    purposesBody: string;
+    securityTitle: string;
+    securityBody: string;
+    rightsHeading: string;
+    rights: Array<{
       index: string;
-      title: string;
-      description: string;
+      text: string;
     }>;
-    controllerLabel: string;
-    controllerNote: string;
+    contactPrefix: string;
   };
   footer: {
     address: string;
@@ -542,50 +546,36 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
         'Merhaba Dr. Muzaffer Aslan Kliniği, online randevu ve tedavi seçenekleri hakkında destek almak istiyorum.',
     },
     kvkk: {
-      heading: 'KVKK Aydınlatma Metni',
+      eyebrow: '6698 Sayılı Kanun Kapsamında',
+      heading: 'Kişisel Verilerin Korunması (KVKK) Aydınlatma Metni',
       subheading:
-        '6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında hastalarımıza ait kişisel ve özel nitelikli sağlık verilerinin işlenmesine ilişkin bilgilendirme.',
-      items: [
+        'Kliniğimiz, hastalarımızın ve ziyaretçilerimizin kişisel ve özel nitelikli sağlık verilerini 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ve ilgili mevzuata uygun olarak işler, saklar ve korur.',
+      purposesTitle: 'İşleme Amaçları',
+      purposesBody:
+        'Ad, soyad, iletişim bilgileri, randevu talepleri ve tıbbi kayıtlarınız; randevu oluşturma ve onay süreçlerinin yürütülmesi, tıbbi teşhis, tedavi ve bakım hizmetlerinin sunulması ile yasal yükümlülüklerin yerine getirilmesi amacıyla işlenir.',
+      securityTitle: 'Veri Güvenliği ve Saklama',
+      securityBody:
+        'Kişisel verileriniz yetkisiz erişime karşı teknik ve idari tedbirlerle korunur, üçüncü kişilerle yalnızca yasal zorunluluk veya açık rızanız kapsamında paylaşılır ve mevzuatta öngörülen süre boyunca saklanır.',
+      rightsHeading: 'KVKK Madde 11 Kapsamındaki Haklarınız',
+      rights: [
         {
           index: '01.',
-          title: 'Veri Sorumlusu',
-          description:
-            'Kişisel verileriniz, veri sorumlusu sıfatıyla Dr. Öğr. Üyesi Muzaffer ASLAN muayenehanesi tarafından 6698 sayılı KVKK hükümlerine uygun olarak işlenmektedir.',
+          text: 'Kişisel verilerinizin işlenip işlenmediğini öğrenme ve bilgi talep etme',
         },
         {
           index: '02.',
-          title: 'İşlenen Kişisel Veriler',
-          description:
-            'Kimlik bilgileri (ad-soyad), iletişim bilgileri (e-posta, isteğe bağlı telefon), randevu talebi notları ile ön değerlendirme amacıyla paylaştığınız röntgen ve ağız içi görselleri işlenmektedir.',
+          text: 'İşlenme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme',
         },
         {
           index: '03.',
-          title: 'İşleme Amaçları ve Hukuki Sebep',
-          description:
-            'Verileriniz; tıbbi teşhis öncesi ön değerlendirme, randevu planlama, hasta bilgilendirme ve yasal yükümlülüklerin yerine getirilmesi amaçlarıyla KVKK’nın 5. ve 6. maddeleri kapsamında işlenir.',
+          text: 'Eksik veya yanlış işlenen verilerin düzeltilmesini isteme',
         },
         {
           index: '04.',
-          title: 'Veri Aktarımı ve Güvenlik',
-          description:
-            'Paylaşılan kişisel ve sağlık verileri üçüncü kişilerle ticari amaçla paylaşılmaz; yetkisiz erişime karşı şifreli iletişim ve erişim kontrolü gibi teknik ve idari tedbirlerle korunur.',
-        },
-        {
-          index: '05.',
-          title: 'Saklama Süresi',
-          description:
-            'Kişisel verileriniz, ilgili sağlık mevzuatında öngörülen süreler ve randevu/hizmet ilişkisinin gerektirdiği süre boyunca muhafaza edilir; süre sonunda mevzuata uygun şekilde silinir veya anonimleştirilir.',
-        },
-        {
-          index: '06.',
-          title: 'İlgili Kişinin Hakları (Madde 11)',
-          description:
-            'Verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme ve kanuna aykırı işleme karşı itiraz etme haklarına sahipsiniz.',
+          text: 'Yasal şartlar çerçevesinde verilerin silinmesini veya yok edilmesini talep etme',
         },
       ],
-      controllerLabel: 'KVKK Başvuru ve İletişim',
-      controllerNote:
-        '6698 sayılı Kanun kapsamındaki taleplerinizi aşağıdaki muayenehane adresi veya telefon numarası üzerinden iletebilirsiniz.',
+      contactPrefix: 'Başvuru ve iletişim:',
     },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
@@ -896,50 +886,36 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
         'Hello Dr. Muzaffer Aslan Clinic, I would like support regarding an online appointment and dental treatment.',
     },
     kvkk: {
-      heading: 'Privacy Notice (KVKK)',
+      eyebrow: 'Under Law No. 6698',
+      heading: 'Personal Data Protection (KVKK) Disclosure Notice',
       subheading:
-        'Information on how your personal and health data are processed under Law No. 6698 on the Protection of Personal Data (KVKK).',
-      items: [
+        'Our clinic processes, stores, and protects the personal and sensitive health data of our patients and visitors in accordance with Law No. 6698 on the Protection of Personal Data (KVKK) and applicable legislation.',
+      purposesTitle: 'Purposes of Processing',
+      purposesBody:
+        'Your name, contact details, appointment requests, and medical records are processed to manage appointment scheduling and confirmation, provide medical diagnosis, treatment, and care services, and fulfill legal obligations.',
+      securityTitle: 'Data Security and Retention',
+      securityBody:
+        'Your personal data are safeguarded against unauthorized access through technical and administrative measures, shared with third parties only where legally required or with your explicit consent, and retained for the period prescribed by law.',
+      rightsHeading: 'Your Rights Under KVKK Article 11',
+      rights: [
         {
           index: '01.',
-          title: 'Data Controller',
-          description:
-            'Your personal data are processed by the clinic of Asst. Prof. Dr. Muzaffer ASLAN as data controller in accordance with Turkish Law No. 6698 (KVKK).',
+          text: 'To learn whether your personal data are processed and request information',
         },
         {
           index: '02.',
-          title: 'Personal Data Processed',
-          description:
-            'Identity details (full name), contact information (email, optional phone), appointment notes, and radiographs or intraoral photos submitted for preliminary review.',
+          text: 'To learn the purpose of processing and whether data are used appropriately',
         },
         {
           index: '03.',
-          title: 'Purposes & Legal Basis',
-          description:
-            'Data are processed under Articles 5 and 6 of KVKK for preliminary clinical evaluation, appointment scheduling, patient communication, and legal obligations.',
+          text: 'To request correction of incomplete or inaccurately processed data',
         },
         {
           index: '04.',
-          title: 'Transfers & Security',
-          description:
-            'Personal and health data are never shared for commercial purposes and are protected with technical and administrative safeguards including encrypted communication and restricted access.',
-        },
-        {
-          index: '05.',
-          title: 'Retention Period',
-          description:
-            'Data are retained only for the periods required by applicable health regulations and clinical care, then securely deleted or anonymized.',
-        },
-        {
-          index: '06.',
-          title: 'Your Rights (Article 11)',
-          description:
-            'You have the right to learn whether your data are processed, request information, seek correction or deletion, and object to unlawful processing.',
+          text: 'To request deletion or destruction of data under legal conditions',
         },
       ],
-      controllerLabel: 'KVKK Requests & Contact',
-      controllerNote:
-        'You may submit requests regarding your rights under Law No. 6698 using the clinic address or phone number below.',
+      contactPrefix: 'Requests and contact:',
     },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
@@ -1250,50 +1226,36 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
         'Guten Tag Praxis Dr. Muzaffer Aslan, ich benötige Unterstützung bei der Online-Terminbuchung.',
     },
     kvkk: {
+      eyebrow: 'Gemäß Gesetz Nr. 6698',
       heading: 'Datenschutzhinweis (KVKK)',
       subheading:
-        'Informationen über die Verarbeitung Ihrer personenbezogenen und gesundheitsbezogenen Daten gemäß Gesetz Nr. 6698 (KVKK).',
-      items: [
+        'Unsere Praxis verarbeitet, speichert und schützt die personenbezogenen und besonderen Gesundheitsdaten unserer Patienten und Besucher gemäß dem Gesetz Nr. 6698 zum Schutz personenbezogener Daten (KVKK) und den einschlägigen Vorschriften.',
+      purposesTitle: 'Zwecke der Verarbeitung',
+      purposesBody:
+        'Ihr Name, Ihre Kontaktdaten, Terminanfragen und medizinischen Unterlagen werden zur Terminvereinbarung und -bestätigung, zur medizinischen Diagnose, Behandlung und Betreuung sowie zur Erfüllung gesetzlicher Pflichten verarbeitet.',
+      securityTitle: 'Datensicherheit und Speicherung',
+      securityBody:
+        'Ihre personenbezogenen Daten werden durch technische und organisatorische Maßnahmen vor unbefugtem Zugriff geschützt, nur bei gesetzlicher Verpflichtung oder ausdrücklicher Einwilligung an Dritte weitergegeben und für die gesetzlich vorgeschriebene Dauer aufbewahrt.',
+      rightsHeading: 'Ihre Rechte gemäß Artikel 11 KVKK',
+      rights: [
         {
           index: '01.',
-          title: 'Verantwortlicher',
-          description:
-            'Verantwortlicher für die Datenverarbeitung ist die Praxis von Dr. Öğr. Üyesi Muzaffer ASLAN gemäß den Bestimmungen des türkischen Datenschutzgesetzes Nr. 6698 (KVKK).',
+          text: 'Erfahren, ob Ihre personenbezogenen Daten verarbeitet werden, und Auskunft verlangen',
         },
         {
           index: '02.',
-          title: 'Verarbeitete Daten',
-          description:
-            'Identitätsdaten (Name), Kontaktdaten (E-Mail, optionale Telefonnummer), Terminnotizen sowie freiwillig hochgeladene Röntgenbilder und Fotos zur Vorabbeurteilung.',
+          text: 'Den Zweck der Verarbeitung und deren zweckgemäße Verwendung erfahren',
         },
         {
           index: '03.',
-          title: 'Zwecke & Rechtsgrundlage',
-          description:
-            'Die Verarbeitung erfolgt gemäß Art. 5 und 6 KVKK zur zahnmedizinischen Vorabbeurteilung, Terminplanung, Patientenkommunikation und Erfüllung gesetzlicher Pflichten.',
+          text: 'Berichtigung unvollständiger oder unrichtig verarbeiteter Daten verlangen',
         },
         {
           index: '04.',
-          title: 'Weitergabe & Sicherheit',
-          description:
-            'Ihre Daten werden nicht zu kommerziellen Zwecken weitergegeben und durch technische sowie organisatorische Maßnahmen (verschlüsselte Übertragung, Zugriffsschutz) gesichert.',
-        },
-        {
-          index: '05.',
-          title: 'Speicherdauer',
-          description:
-            'Personenbezogene Daten werden nur solange aufbewahrt, wie es gesetzliche Vorschriften und die Behandlung erfordern, und danach gelöscht oder anonymisiert.',
-        },
-        {
-          index: '06.',
-          title: 'Ihre Rechte (Artikel 11)',
-          description:
-            'Sie haben das Recht auf Auskunft, Berichtigung, Löschung sowie Widerspruch gegen eine unrechtmäßige Verarbeitung Ihrer personenbezogenen Daten.',
+          text: 'Löschung oder Vernichtung der Daten im Rahmen der gesetzlichen Voraussetzungen verlangen',
         },
       ],
-      controllerLabel: 'KVKK-Anfragen & Kontakt',
-      controllerNote:
-        'Anfragen im Rahmen des Gesetzes Nr. 6698 können Sie über die unten genannte Praxisadresse oder Telefonnummer einreichen.',
+      contactPrefix: 'Anfragen und Kontakt:',
     },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
@@ -1596,50 +1558,36 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       defaultMessage: 'مرحباً عيادة د. مظفر أصلان، أحتاج إلى مساعدة بخصوص حجز موعد إلكتروني.',
     },
     kvkk: {
+      eyebrow: 'بموجب القانون رقم 6698',
       heading: 'إشعار حماية البيانات الشخصية (KVKK)',
       subheading:
-        'معلومات حول معالجة بياناتكم الشخصية والصحية وفقاً للقانون رقم 6698 لحماية البيانات الشخصية (KVKK).',
-      items: [
+        'تقوم عيادتنا بمعالجة وتخزين وحماية البيانات الشخصية والصحية الحساسة لمرضانا وزوارنا وفقاً لقانون حماية البيانات الشخصية رقم 6698 (KVKK) واللوائح المعمول بها.',
+      purposesTitle: 'أغراض المعالجة',
+      purposesBody:
+        'تُعالج بيانات الاسم ومعلومات الاتصال وطلبات المواعيد والسجلات الطبية لإدارة حجز المواعيد وتأكيدها، وتقديم خدمات التشخيص والعلاج والرعاية الطبية، والوفاء بالالتزامات القانونية.',
+      securityTitle: 'أمن البيانات والاحتفاظ بها',
+      securityBody:
+        'تُحمى بياناتكم الشخصية من الوصول غير المصرح به عبر تدابير تقنية وإدارية، ولا تُشارك مع أطراف ثالثة إلا بموجب التزام قانوني أو موافقتكم الصريحة، ويُحتفظ بها للمدة المقررة قانوناً.',
+      rightsHeading: 'حقوقكم بموجب المادة 11 من قانون KVKK',
+      rights: [
         {
           index: '01.',
-          title: 'مسؤول البيانات',
-          description:
-            'تتم معالجة بياناتكم الشخصية من قِبل عيادة د. مظفر أصلان بصفتها مسؤول البيانات وفقاً لأحكام القانون التركي رقم 6698 (KVKK).',
+          text: 'معرفة ما إذا كانت بياناتكم الشخصية قد عولجت وطلب معلومات عنها',
         },
         {
           index: '02.',
-          title: 'البيانات التي تتم معالجتها',
-          description:
-            'بيانات الهوية (الاسم الكامل)، ومعلومات الاتصال (البريد الإلكتروني والهاتف اختيارياً)، وملاحظات الموعد، وصور الأشعة أو الصور الفموية المرفوعة للتقييم الأولي.',
+          text: 'معرفة الغرض من المعالجة وما إذا كانت البيانات تُستخدم وفقاً له',
         },
         {
           index: '03.',
-          title: 'أغراض المعالجة والأساس القانوني',
-          description:
-            'تُعالج البيانات بموجب المادتين 5 و6 من قانون KVKK لأغراض التقييم الطبي المبدئي وتنظيم المواعيد والتواصل مع المريض والوفاء بالالتزامات القانونية.',
+          text: 'طلب تصحيح البيانات المعالجة بشكل غير مكتمل أو غير صحيح',
         },
         {
           index: '04.',
-          title: 'مشاركة البيانات والأمان',
-          description:
-            'لا تتم مشاركة البيانات الشخصية أو الصحية لأغراض تجارية، وتُحمى بتدابير تقنية وإدارية تشمل الاتصال المشفر وضبط صلاحيات الوصول.',
-        },
-        {
-          index: '05.',
-          title: 'مدة الاحتفاظ بالبيانات',
-          description:
-            'يُحتفظ بالبيانات للمدة التي تقتضيها اللوائح الصحية المعمول بها ومدة تقديم الخدمة فقط، ثم تُحذف أو تُجهّل هويتها بصورة آمنة.',
-        },
-        {
-          index: '06.',
-          title: 'حقوق صاحب البيانات (المادة 11)',
-          description:
-            'يحق لكم الاستفسار عن معالجة بياناتكم وطلب معلومات عنها أو تصحيحها أو حذفها والاعتراض على أي معالجة غير قانونية.',
+          text: 'طلب حذف البيانات أو إتلافها ضمن الشروط القانونية',
         },
       ],
-      controllerLabel: 'طلبات KVKK والتواصل',
-      controllerNote:
-        'يمكنكم تقديم طلباتكم المتعلقة بحقوقكم بموجب القانون رقم 6698 عبر عنوان العيادة أو رقم الهاتف الموضح أدناه.',
+      contactPrefix: 'الطلبات والتواصل:',
     },
     footer: {
       address: 'Akat Mah. Meydan Cad. Mermerler Sitesi 16B Kat 3 Daire 7 Beşiktaş İstanbul',
