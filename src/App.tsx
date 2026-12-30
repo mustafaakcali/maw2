@@ -18,6 +18,7 @@ import {
   DoctorSession,
   HeroSlideInfo,
   Language,
+  SeoSettings,
   TreatmentItemRecord,
 } from './types/clinic';
 
@@ -72,21 +73,31 @@ export default function App() {
   const [doctorProfile, setDoctorProfile] = useState<DoctorProfile | null>(null);
   const [heroSlides, setHeroSlides] = useState<HeroSlideInfo[]>([]);
   const [treatments, setTreatments] = useState<TreatmentItemRecord[]>([]);
+  const [seoSettings, setSeoSettings] = useState<SeoSettings | null>(null);
   const [bookingResetKey, setBookingResetKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     fetch('/api/clinic/public')
       .then((res) => res.json())
-      .then((data: { profile?: DoctorProfile; treatments?: TreatmentItemRecord[] }) => {
-        if (!active) return;
-        if (data.profile) {
-          setDoctorProfile(data.profile);
-        }
-        if (Array.isArray(data.treatments)) {
-          setTreatments(data.treatments);
-        }
-      })
+      .then(
+        (data: {
+          profile?: DoctorProfile;
+          treatments?: TreatmentItemRecord[];
+          seo?: SeoSettings;
+        }) => {
+          if (!active) return;
+          if (data.profile) {
+            setDoctorProfile(data.profile);
+          }
+          if (Array.isArray(data.treatments)) {
+            setTreatments(data.treatments);
+          }
+          if (data.seo) {
+            setSeoSettings(data.seo);
+          }
+        },
+      )
       .catch(() => {
         // Fallback to static localized copy when offline
       });
@@ -111,6 +122,116 @@ export default function App() {
     document.documentElement.lang = lang;
     document.documentElement.dir = t.dir;
   }, [lang, t.dir]);
+
+  useEffect(() => {
+    if (!seoSettings) return;
+
+    const setMeta = (selector: string, attrName: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector(selector) as HTMLMetaElement | null;
+      if (!content) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attrName, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    const title = seoSettings.metaTitle?.trim();
+    if (title) {
+      document.title = title;
+      setMeta('meta[property="og:title"]', 'property', 'og:title', title);
+      setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', title);
+    }
+
+    const description = seoSettings.metaDescription?.trim();
+    if (description) {
+      setMeta('meta[name="description"]', 'name', 'description', description);
+      setMeta('meta[property="og:description"]', 'property', 'og:description', description);
+      setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', description);
+    }
+
+    setMeta('meta[name="keywords"]', 'name', 'keywords', seoSettings.keywords?.trim() || '');
+    setMeta(
+      'meta[name="robots"]',
+      'name',
+      'robots',
+      seoSettings.allowIndexing === false ? 'noindex, nofollow' : 'index, follow',
+    );
+    setMeta(
+      'meta[name="google-site-verification"]',
+      'name',
+      'google-site-verification',
+      seoSettings.googleVerificationCode?.trim() || '',
+    );
+
+    const canonicalBase = (seoSettings.siteUrl || window.location.origin).replace(/\/+$/, '');
+    const ogUrl = canonicalBase || `${window.location.origin}${window.location.pathname}`;
+    let canonicalLink = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', ogUrl);
+    setMeta('meta[property="og:url"]', 'property', 'og:url', ogUrl);
+    setMeta(
+      'meta[property="og:site_name"]',
+      'property',
+      'og:site_name',
+      doctorProfile?.fullName || 'Dr. Öğr. Üyesi Muzaffer ASLAN',
+    );
+
+    const ogLocaleMap: Record<Language, string> = {
+      tr: 'tr_TR',
+      en: 'en_US',
+      de: 'de_DE',
+      ar: 'ar_SA',
+    };
+    setMeta('meta[property="og:locale"]', 'property', 'og:locale', ogLocaleMap[lang]);
+
+    const rawOgImage = seoSettings.ogImageUrl?.trim();
+    const ogImage = rawOgImage || `${canonicalBase}/src/assets/images/hero_dental_clinic_1797536331780.jpg`;
+    setMeta('meta[property="og:image"]', 'property', 'og:image', ogImage);
+    setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', ogImage);
+
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Dentist',
+      name: doctorProfile?.fullName || 'Dr. Öğr. Üyesi Muzaffer ASLAN',
+      description: description || undefined,
+      url: ogUrl,
+      image: ogImage,
+      telephone: doctorProfile?.clinicPhone || t.footer.phone,
+      email: 'info@drmuzafferaslan.com',
+      medicalSpecialty: ['Dentistry', 'OralAndMaxillofacialSurgery'],
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: doctorProfile?.clinicAddress || t.footer.address,
+        addressLocality: seoSettings.schemaDistrict || 'Beşiktaş',
+        addressRegion: seoSettings.schemaCity || 'İstanbul',
+        postalCode: seoSettings.schemaPostalCode || '34335',
+        addressCountry: 'TR',
+      },
+      availableService: treatments.map((item) => ({
+        '@type': 'MedicalProcedure',
+        name: item.title,
+        description: item.description,
+      })),
+    };
+
+    let ldScript = document.head.querySelector('#clinic-jsonld') as HTMLScriptElement | null;
+    if (!ldScript) {
+      ldScript = document.createElement('script');
+      ldScript.id = 'clinic-jsonld';
+      ldScript.type = 'application/ld+json';
+      document.head.appendChild(ldScript);
+    }
+    ldScript.textContent = JSON.stringify(jsonLd);
+  }, [seoSettings, doctorProfile, treatments, lang, t.footer.address, t.footer.phone]);
 
   const isDoctorSignedIn = Boolean(doctorSession?.token);
 
@@ -150,6 +271,10 @@ export default function App() {
 
   const handleTreatmentsUpdated = useCallback((updated: TreatmentItemRecord[]) => {
     setTreatments(updated);
+  }, []);
+
+  const handleSeoUpdated = useCallback((updated: SeoSettings) => {
+    setSeoSettings(updated);
   }, []);
 
   const displayDoctorName =
@@ -201,10 +326,12 @@ export default function App() {
               session={doctorSession}
               heroSlides={heroSlides}
               treatments={treatments}
+              seo={seoSettings}
               onSignOut={handleDoctorSignOut}
               onProfileUpdated={handleProfileUpdated}
               onHeroSlidesUpdated={handleHeroSlidesUpdated}
               onTreatmentsUpdated={handleTreatmentsUpdated}
+              onSeoUpdated={handleSeoUpdated}
             />
           </main>
         </div>

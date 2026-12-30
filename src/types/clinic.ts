@@ -94,3 +94,17 @@ export interface TreatmentItemRecord {
   description: string;
   updatedAt?: string;
 }
+
+export interface SeoSettings {
+  metaTitle: string;
+  metaDescription: string;
+  keywords: string;
+  siteUrl: string;
+  ogImageUrl: string;
+  googleVerificationCode: string;
+  allowIndexing: boolean;
+  schemaCity: string;
+  schemaDistrict: string;
+  schemaPostalCode: string;
+  updatedAt?: string;
+}

@@ -55,6 +55,21 @@ export interface TreatmentRow {
   updated_at: string;
 }
 
+export interface SeoSettingsRow {
+  id: string;
+  meta_title: string;
+  meta_description: string;
+  keywords: string;
+  site_url: string;
+  og_image_url: string;
+  google_verification_code: string;
+  allow_indexing: number;
+  schema_city: string;
+  schema_district: string;
+  schema_postal_code: string;
+  updated_at: string;
+}
+
 export interface AppointmentRow {
   id: string;
   tracking_code: string;
@@ -252,6 +267,21 @@ export async function initializeDatabases(): Promise<void> {
     );
 
     CREATE INDEX IF NOT EXISTS idx_treatments_order ON treatments(sort_order);
+
+    CREATE TABLE IF NOT EXISTS seo_settings (
+      id TEXT PRIMARY KEY,
+      meta_title TEXT NOT NULL,
+      meta_description TEXT NOT NULL,
+      keywords TEXT NOT NULL,
+      site_url TEXT NOT NULL,
+      og_image_url TEXT NOT NULL,
+      google_verification_code TEXT NOT NULL,
+      allow_indexing INTEGER NOT NULL DEFAULT 1,
+      schema_city TEXT NOT NULL,
+      schema_district TEXT NOT NULL,
+      schema_postal_code TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Safe migration for existing doctors.db files missing access_role column
@@ -377,6 +407,36 @@ export async function initializeDatabases(): Promise<void> {
       ]);
     }
     insertTreatment.free();
+  }
+
+  const seoCountStmt = doctorsDb.prepare('SELECT COUNT(*) AS cnt FROM seo_settings');
+  seoCountStmt.step();
+  const seoCount = Number((seoCountStmt.getAsObject() as { cnt: number }).cnt || 0);
+  seoCountStmt.free();
+
+  if (seoCount === 0) {
+    const insertSeo = doctorsDb.prepare(`
+      INSERT INTO seo_settings (
+        id, meta_title, meta_description, keywords, site_url, og_image_url,
+        google_verification_code, allow_indexing, schema_city, schema_district,
+        schema_postal_code, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertSeo.run([
+      'primary',
+      'Dr. Öğr. Üyesi Muzaffer ASLAN | Beşiktaş Diş & İmplant',
+      "Beşiktaş İstanbul'da zigoma implant, dijital implantoloji ve çene cerrahisi. Online randevu alın, panoramik röntgen gönderip aynı gün ön değerlendirme alın.",
+      'beşiktaş diş hekimi, zigoma implant istanbul, dijital implantoloji, çene cerrahisi, muzaffer aslan, gömülü diş tedavisi, çene botoksu',
+      'https://drmuzafferaslan.com',
+      '',
+      '',
+      1,
+      'İstanbul',
+      'Beşiktaş',
+      '34335',
+      now,
+    ]);
+    insertSeo.free();
   }
 
   persistDatabase(doctorsDb, DOCTORS_DB_PATH);
@@ -913,4 +973,82 @@ export function deleteTreatment(id: string): boolean {
   stmt.free();
   persistDatabase(db, DOCTORS_DB_PATH);
   return true;
+}
+
+// ---------------- SEO Settings Operations (/data/doctors.db) ----------------
+
+export function getSeoSettings(): SeoSettingsRow {
+  const row = queryOne<SeoSettingsRow>(
+    getDoctorsDb(),
+    'SELECT * FROM seo_settings WHERE id = ?',
+    ['primary'],
+  );
+  if (row) return row;
+  return {
+    id: 'primary',
+    meta_title: 'Dr. Öğr. Üyesi Muzaffer ASLAN | Beşiktaş Diş & İmplant',
+    meta_description:
+      "Beşiktaş İstanbul'da zigoma implant, dijital implantoloji ve çene cerrahisi. Online randevu alın, panoramik röntgen gönderip aynı gün ön değerlendirme alın.",
+    keywords:
+      'beşiktaş diş hekimi, zigoma implant istanbul, dijital implantoloji, çene cerrahisi, muzaffer aslan, gömülü diş tedavisi, çene botoksu',
+    site_url: 'https://drmuzafferaslan.com',
+    og_image_url: '',
+    google_verification_code: '',
+    allow_indexing: 1,
+    schema_city: 'İstanbul',
+    schema_district: 'Beşiktaş',
+    schema_postal_code: '34335',
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function updateSeoSettings(input: {
+  metaTitle: string;
+  metaDescription: string;
+  keywords: string;
+  siteUrl: string;
+  ogImageUrl: string;
+  googleVerificationCode: string;
+  allowIndexing: boolean;
+  schemaCity: string;
+  schemaDistrict: string;
+  schemaPostalCode: string;
+}): SeoSettingsRow {
+  const db = getDoctorsDb();
+  const now = new Date().toISOString();
+  const stmt = db.prepare(`
+    INSERT INTO seo_settings (
+      id, meta_title, meta_description, keywords, site_url, og_image_url,
+      google_verification_code, allow_indexing, schema_city, schema_district,
+      schema_postal_code, updated_at
+    ) VALUES ('primary', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      meta_title = excluded.meta_title,
+      meta_description = excluded.meta_description,
+      keywords = excluded.keywords,
+      site_url = excluded.site_url,
+      og_image_url = excluded.og_image_url,
+      google_verification_code = excluded.google_verification_code,
+      allow_indexing = excluded.allow_indexing,
+      schema_city = excluded.schema_city,
+      schema_district = excluded.schema_district,
+      schema_postal_code = excluded.schema_postal_code,
+      updated_at = excluded.updated_at
+  `);
+  stmt.run([
+    input.metaTitle,
+    input.metaDescription,
+    input.keywords,
+    input.siteUrl,
+    input.ogImageUrl,
+    input.googleVerificationCode,
+    input.allowIndexing ? 1 : 0,
+    input.schemaCity,
+    input.schemaDistrict,
+    input.schemaPostalCode,
+    now,
+  ]);
+  stmt.free();
+  persistDatabase(db, DOCTORS_DB_PATH);
+  return getSeoSettings();
 }

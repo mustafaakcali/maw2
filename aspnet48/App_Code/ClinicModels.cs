@@ -50,12 +50,28 @@ public class HeroSlideData
     public string UpdatedAt { get; set; }
 }
 
+public class SeoSettingsData
+{
+    public string MetaTitle { get; set; }
+    public string MetaDescription { get; set; }
+    public string Keywords { get; set; }
+    public string SiteUrl { get; set; }
+    public string OgImageUrl { get; set; }
+    public string GoogleVerificationCode { get; set; }
+    public bool AllowIndexing { get; set; }
+    public string SchemaCity { get; set; }
+    public string SchemaDistrict { get; set; }
+    public string SchemaPostalCode { get; set; }
+    public string UpdatedAt { get; set; }
+}
+
 public class DoctorsDatabaseData
 {
     public DoctorProfileData Profile { get; set; }
     public List<AuthorizedUserData> Users { get; set; }
     public List<HeroSlideData> HeroSlides { get; set; }
     public List<TreatmentData> Treatments { get; set; }
+    public SeoSettingsData Seo { get; set; }
 
     public DoctorsDatabaseData()
     {

@@ -5,6 +5,7 @@ import {
   Image as ImageIcon,
   LogOut,
   Save,
+  Search,
   Send,
   Stethoscope,
   Trash2,
@@ -20,10 +21,12 @@ import {
   DoctorProfile,
   DoctorSession,
   HeroSlideInfo,
+  SeoSettings,
   TreatmentItemRecord,
 } from '../types/clinic';
 import { HeroSlidesManager } from './HeroSlidesManager';
 import { SecureScanViewer } from './SecureScanViewer';
+import { SeoManager } from './SeoManager';
 import { TreatmentsManager } from './TreatmentsManager';
 
 interface DoctorPortalProps {
@@ -31,10 +34,12 @@ interface DoctorPortalProps {
   session: DoctorSession;
   heroSlides: HeroSlideInfo[];
   treatments: TreatmentItemRecord[];
+  seo: SeoSettings | null;
   onSignOut: () => void;
   onProfileUpdated: (profile: DoctorProfile) => void;
   onHeroSlidesUpdated: (slides: HeroSlideInfo[]) => void;
   onTreatmentsUpdated: (treatments: TreatmentItemRecord[]) => void;
+  onSeoUpdated: (seo: SeoSettings) => void;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,13 +49,15 @@ export function DoctorPortal({
   session,
   heroSlides,
   treatments,
+  seo,
   onSignOut,
   onProfileUpdated,
   onHeroSlidesUpdated,
   onTreatmentsUpdated,
+  onSeoUpdated,
 }: DoctorPortalProps) {
   const isAdmin = session.user.isPrimaryAdmin || session.user.accessRole === 'admin';
-  const [activeTab, setActiveTab] = useState<'appointments' | 'treatments' | 'slides' | 'profile' | 'users'>('appointments');
+  const [activeTab, setActiveTab] = useState<'appointments' | 'treatments' | 'slides' | 'profile' | 'seo' | 'users'>('appointments');
 
   // Appointments state (/data/appointments.db)
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
@@ -92,10 +99,12 @@ export function DoctorPortal({
 
   const onSignOutRef = useRef(onSignOut);
   const onTreatmentsUpdatedRef = useRef(onTreatmentsUpdated);
+  const onSeoUpdatedRef = useRef(onSeoUpdated);
   useEffect(() => {
     onSignOutRef.current = onSignOut;
     onTreatmentsUpdatedRef.current = onTreatmentsUpdated;
-  }, [onSignOut, onTreatmentsUpdated]);
+    onSeoUpdatedRef.current = onSeoUpdated;
+  }, [onSignOut, onTreatmentsUpdated, onSeoUpdated]);
 
   useEffect(() => {
     if (!isAdmin && activeTab !== 'appointments') {
@@ -114,6 +123,7 @@ export function DoctorPortal({
           fetch('/api/doctor/profile', { headers }),
           fetch('/api/doctor/users', { headers }),
           fetch('/api/doctor/treatments', { headers }),
+          fetch('/api/doctor/seo', { headers }),
         );
       }
 
@@ -130,7 +140,7 @@ export function DoctorPortal({
       }
 
       if (isAdmin) {
-        const [, profileRes, usersRes, treatmentsRes] = responses;
+        const [, profileRes, usersRes, treatmentsRes, seoRes] = responses;
         if (profileRes?.ok) {
           const data = (await profileRes.json()) as { profile?: DoctorProfile };
           if (data.profile) setProfileForm(data.profile);
@@ -142,6 +152,10 @@ export function DoctorPortal({
         if (treatmentsRes?.ok) {
           const data = (await treatmentsRes.json()) as { treatments?: TreatmentItemRecord[] };
           if (data.treatments) onTreatmentsUpdatedRef.current(data.treatments);
+        }
+        if (seoRes?.ok) {
+          const data = (await seoRes.json()) as { seo?: SeoSettings };
+          if (data.seo) onSeoUpdatedRef.current(data.seo);
         }
       }
     } catch {
@@ -461,6 +475,18 @@ export function DoctorPortal({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setActiveTab('seo')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeTab === 'seo'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>{t.portal.seoTab}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setActiveTab('users')}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       activeTab === 'users'
@@ -678,6 +704,15 @@ export function DoctorPortal({
             sessionToken={session.token}
             treatments={treatments}
             onTreatmentsUpdated={onTreatmentsUpdated}
+            onUnauthorized={onSignOut}
+          />
+        )}
+
+        {isAdmin && activeTab === 'seo' && (
+          <SeoManager
+            sessionToken={session.token}
+            initialSeo={seo}
+            onSeoUpdated={onSeoUpdated}
             onUnauthorized={onSignOut}
           />
         )}

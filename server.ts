@@ -31,6 +31,7 @@ import {
   getAuthorizedUserById,
   getDoctorProfile,
   getHeroSlideBySlot,
+  getSeoSettings,
   HERO_UPLOADS_ROOT,
   initializeDatabases,
   listAllAppointments,
@@ -41,10 +42,12 @@ import {
   needsPrimaryBootstrap,
   PRIMARY_ADMIN_EMAIL,
   saveAttachmentRecord,
+  type SeoSettingsRow,
   type TreatmentRow,
   updateAppointmentByDoctor,
   updateAuthorizedUserRole,
   updateDoctorProfile,
+  updateSeoSettings,
   updateTreatment,
   UPLOADS_ROOT,
   upsertHeroSlide,
@@ -330,6 +333,135 @@ function serializeTreatment(row: TreatmentRow) {
   };
 }
 
+function serializeSeo(row: SeoSettingsRow) {
+  return {
+    metaTitle: row.meta_title,
+    metaDescription: row.meta_description,
+    keywords: row.keywords,
+    siteUrl: row.site_url,
+    ogImageUrl: row.og_image_url,
+    googleVerificationCode: row.google_verification_code,
+    allowIndexing: row.allow_indexing !== 0,
+    schemaCity: row.schema_city,
+    schemaDistrict: row.schema_district,
+    schemaPostalCode: row.schema_postal_code,
+    updatedAt: row.updated_at,
+  };
+}
+
+function normalizeSeoSiteUrl(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '').slice(0, 200) : '';
+  if (!value) return 'https://drmuzafferaslan.com';
+  if (/^https?:\/\//i.test(value)) return value;
+  return `https://${value}`;
+}
+
+function sanitizeSafeUrl(raw: unknown, maxLen: number): string {
+  const value = typeof raw === 'string' ? raw.trim().slice(0, maxLen) : '';
+  if (!value) return '';
+  if (/^https?:\/\//i.test(value) || value.startsWith('/')) return value;
+  return '';
+}
+
+function sanitizeVerificationCode(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  if (!value) return '';
+  const match = value.match(/content=["']([^"']+)["']/i);
+  return (match ? match[1] : value).replace(/[<>"'`]/g, '').trim().slice(0, 160);
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function injectSeoIntoHtml(html: string): string {
+  try {
+    const seo = getSeoSettings();
+    const profile = getDoctorProfile();
+    const treatments = listTreatments();
+    const siteUrl = normalizeSeoSiteUrl(seo.site_url);
+    const title = escapeHtmlAttr(seo.meta_title);
+    const desc = escapeHtmlAttr(seo.meta_description);
+    const keywords = escapeHtmlAttr(seo.keywords);
+    const robots = seo.allow_indexing !== 0 ? 'index, follow' : 'noindex, nofollow';
+    const ogImage = seo.og_image_url
+      ? sanitizeSafeUrl(seo.og_image_url, 300)
+      : `${siteUrl}/src/assets/images/hero_dental_clinic_1797536331780.jpg`;
+    const jsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Dentist',
+      name: profile.full_name,
+      description: seo.meta_description,
+      url: siteUrl,
+      image: ogImage,
+      telephone: profile.clinic_phone,
+      email: 'info@drmuzafferaslan.com',
+      medicalSpecialty: ['Dentistry', 'OralAndMaxillofacialSurgery'],
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: profile.clinic_address,
+        addressLocality: seo.schema_district || 'Beşiktaş',
+        addressRegion: seo.schema_city || 'İstanbul',
+        postalCode: seo.schema_postal_code || '34335',
+        addressCountry: 'TR',
+      },
+      availableService: treatments.map((item) => ({
+        '@type': 'MedicalProcedure',
+        name: item.title,
+        description: item.description,
+      })),
+    }).replace(/</g, '\\u003c');
+
+    let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
+    const extraTags = [
+      `<link rel="canonical" href="${escapeHtmlAttr(siteUrl)}" />`,
+      `<meta name="description" content="${desc}" />`,
+      keywords ? `<meta name="keywords" content="${keywords}" />` : '',
+      `<meta name="robots" content="${robots}" />`,
+      seo.google_verification_code
+        ? `<meta name="google-site-verification" content="${escapeHtmlAttr(seo.google_verification_code)}" />`
+        : '',
+      `<meta property="og:title" content="${title}" />`,
+      `<meta property="og:description" content="${desc}" />`,
+      `<meta property="og:url" content="${escapeHtmlAttr(siteUrl)}" />`,
+      `<meta property="og:image" content="${escapeHtmlAttr(ogImage)}" />`,
+      `<meta name="twitter:title" content="${title}" />`,
+      `<meta name="twitter:description" content="${desc}" />`,
+      `<meta name="twitter:image" content="${escapeHtmlAttr(ogImage)}" />`,
+      `<script id="clinic-jsonld" type="application/ld+json">${jsonLd}</script>`,
+    ]
+      .filter(Boolean)
+      .join('\n    ');
+
+    out = out
+      .replace(/<meta\s+name="description"[^>]*>/i, '')
+      .replace(/<meta\s+name="keywords"[^>]*>/i, '')
+      .replace(/<meta\s+name="robots"[^>]*>/i, '')
+      .replace(/<meta\s+property="og:title"[^>]*>/i, '')
+      .replace(/<meta\s+property="og:description"[^>]*>/i, '')
+      .replace(/<meta\s+name="twitter:title"[^>]*>/i, '')
+      .replace(/<meta\s+name="twitter:description"[^>]*>/i, '')
+      .replace('</head>', `    ${extraTags}\n  </head>`);
+    return out;
+  } catch {
+    return html;
+  }
+}
+
 function serializeProfile(row: DoctorProfileRow) {
   return {
     fullName: row.full_name,
@@ -521,9 +653,62 @@ async function startServer() {
     try {
       const profile = getDoctorProfile();
       const treatments = listTreatments().map(serializeTreatment);
-      res.json({ profile: serializeProfile(profile), treatments });
+      const seo = serializeSeo(getSeoSettings());
+      res.json({ profile: serializeProfile(profile), treatments, seo });
     } catch {
       res.status(500).json({ error: 'Unable to load clinic profile.' });
+    }
+  });
+
+  app.get('/api/seo', (_req, res) => {
+    try {
+      res.json({ seo: serializeSeo(getSeoSettings()) });
+    } catch {
+      res.status(500).json({ error: 'Unable to load SEO settings.' });
+    }
+  });
+
+  app.get('/robots.txt', (_req, res) => {
+    try {
+      const seo = getSeoSettings();
+      const siteUrl = normalizeSeoSiteUrl(seo.site_url);
+      const lines = seo.allow_indexing !== 0
+        ? [
+            'User-agent: *',
+            'Allow: /',
+            'Disallow: /api/',
+            `Sitemap: ${siteUrl}/sitemap.xml`,
+          ]
+        : ['User-agent: *', 'Disallow: /'];
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(`${lines.join('\n')}\n`);
+    } catch {
+      res.status(500).send('User-agent: *\nAllow: /\n');
+    }
+  });
+
+  app.get('/sitemap.xml', (_req, res) => {
+    try {
+      const seo = getSeoSettings();
+      const siteUrl = normalizeSeoSiteUrl(seo.site_url);
+      const lastmod = (seo.updated_at || new Date().toISOString()).slice(0, 10);
+      const xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        '  <url>',
+        `    <loc>${escapeXml(siteUrl)}/</loc>`,
+        `    <lastmod>${escapeXml(lastmod)}</lastmod>`,
+        '    <changefreq>weekly</changefreq>',
+        '    <priority>1.0</priority>',
+        '  </url>',
+        '</urlset>',
+      ].join('\n');
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(xml);
+    } catch {
+      res.status(500).send('');
     }
   });
 
@@ -1386,6 +1571,56 @@ async function startServer() {
   app.delete('/api/doctor/treatments/:id', requireAdminSession, handleDeleteTreatment);
   app.post('/api/doctor/treatments/:id/delete', requireAdminSession, handleDeleteTreatment);
 
+  app.get('/api/doctor/seo', requireAdminSession, (_req: ClinicRequest, res: Response) => {
+    res.json({ seo: serializeSeo(getSeoSettings()) });
+  });
+
+  const handleUpdateSeo = (req: ClinicRequest, res: Response) => {
+    const body = req.body as Record<string, unknown>;
+    const metaTitle = typeof body.metaTitle === 'string' ? body.metaTitle.trim().slice(0, 120) : '';
+    const metaDescription =
+      typeof body.metaDescription === 'string' ? body.metaDescription.trim().slice(0, 320) : '';
+    const keywords = typeof body.keywords === 'string' ? body.keywords.trim().slice(0, 500) : '';
+    const siteUrl = normalizeSeoSiteUrl(body.siteUrl);
+    const ogImageUrl = sanitizeSafeUrl(body.ogImageUrl, 300);
+    const googleVerificationCode = sanitizeVerificationCode(body.googleVerificationCode);
+    const allowIndexing = body.allowIndexing !== false;
+    const schemaCity =
+      typeof body.schemaCity === 'string' && body.schemaCity.trim()
+        ? body.schemaCity.trim().slice(0, 60)
+        : 'İstanbul';
+    const schemaDistrict =
+      typeof body.schemaDistrict === 'string' && body.schemaDistrict.trim()
+        ? body.schemaDistrict.trim().slice(0, 60)
+        : 'Beşiktaş';
+    const schemaPostalCode =
+      typeof body.schemaPostalCode === 'string' ? body.schemaPostalCode.trim().slice(0, 16) : '';
+
+    if (metaTitle.length < 10 || metaDescription.length < 30) {
+      res.status(400).json({
+        error: 'SEO başlığı (en az 10 karakter) ve meta açıklama (en az 30 karakter) zorunludur.',
+      });
+      return;
+    }
+
+    const updated = updateSeoSettings({
+      metaTitle,
+      metaDescription,
+      keywords,
+      siteUrl,
+      ogImageUrl,
+      googleVerificationCode,
+      allowIndexing,
+      schemaCity,
+      schemaDistrict,
+      schemaPostalCode,
+    });
+    res.json({ seo: serializeSeo(updated) });
+  };
+
+  app.put('/api/doctor/seo', requireAdminSession, handleUpdateSeo);
+  app.post('/api/doctor/seo/update', requireAdminSession, handleUpdateSeo);
+
   app.get('/api/doctor/users', requireAdminSession, (_req: ClinicRequest, res: Response) => {
     const users = listAuthorizedUsers().map(serializeDoctorUser);
     res.json({ users });
@@ -1494,12 +1729,12 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const indexPath = path.resolve(distDir, 'index.html');
     app.use(
       express.static(distDir, {
+        index: false,
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith(`${path.sep}index.html`) || filePath.endsWith('/index.html')) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           }
         },
@@ -1515,7 +1750,13 @@ async function startServer() {
         return;
       }
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.resolve(distDir, 'index.html'));
+      try {
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(injectSeoIntoHtml(rawHtml));
+      } catch {
+        res.sendFile(indexPath);
+      }
     });
   }
 

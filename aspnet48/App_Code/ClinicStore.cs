@@ -109,6 +109,7 @@ public static class ClinicStore
                 docDb.Users.Add(admin);
 
                 docDb.Treatments = BuildDefaultTreatments(now);
+                docDb.Seo = BuildDefaultSeo(now);
 
                 SaveJsonAtomic(DoctorsFile, docDb);
             }
@@ -238,11 +239,33 @@ public static class ClinicStore
             db.Treatments = BuildDefaultTreatments(DateTime.UtcNow.ToString("o"));
             changed = true;
         }
+        if (db.Seo == null || string.IsNullOrEmpty(db.Seo.MetaTitle))
+        {
+            db.Seo = BuildDefaultSeo(DateTime.UtcNow.ToString("o"));
+            changed = true;
+        }
         if (changed)
         {
             SaveJsonAtomic(DoctorsFile, db);
         }
         return db;
+    }
+
+    private static SeoSettingsData BuildDefaultSeo(string now)
+    {
+        SeoSettingsData seo = new SeoSettingsData();
+        seo.MetaTitle = "Dr. Öğr. Üyesi Muzaffer ASLAN | Beşiktaş Diş & İmplant";
+        seo.MetaDescription = "Beşiktaş İstanbul'da zigoma implant, dijital implantoloji ve çene cerrahisi. Online randevu alın, panoramik röntgen gönderip aynı gün ön değerlendirme alın.";
+        seo.Keywords = "beşiktaş diş hekimi, zigoma implant istanbul, dijital implantoloji, çene cerrahisi, muzaffer aslan, gömülü diş tedavisi, çene botoksu";
+        seo.SiteUrl = "https://drmuzafferaslan.com";
+        seo.OgImageUrl = "";
+        seo.GoogleVerificationCode = "";
+        seo.AllowIndexing = true;
+        seo.SchemaCity = "İstanbul";
+        seo.SchemaDistrict = "Beşiktaş";
+        seo.SchemaPostalCode = "34335";
+        seo.UpdatedAt = now;
+        return seo;
     }
 
     private static AppointmentsDatabaseData LoadAppointments()
@@ -585,6 +608,34 @@ public static class ClinicStore
                 }
             }
             return false;
+        }
+    }
+
+    // ---------- SEO Settings ----------
+
+    public static SeoSettingsData GetSeoSettings()
+    {
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            if (db.Seo == null)
+            {
+                db.Seo = BuildDefaultSeo(DateTime.UtcNow.ToString("o"));
+                SaveJsonAtomic(DoctorsFile, db);
+            }
+            return db.Seo;
+        }
+    }
+
+    public static SeoSettingsData UpdateSeoSettings(SeoSettingsData input)
+    {
+        lock (StoreLock)
+        {
+            DoctorsDatabaseData db = LoadDoctors();
+            input.UpdatedAt = DateTime.UtcNow.ToString("o");
+            db.Seo = input;
+            SaveJsonAtomic(DoctorsFile, db);
+            return input;
         }
     }
 

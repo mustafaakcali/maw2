@@ -108,7 +108,58 @@ public class ClinicApiHandler : IHttpHandler
                 Dictionary<string, object> body = new Dictionary<string, object>();
                 body["profile"] = SerializeProfile(ClinicStore.GetDoctorProfile());
                 body["treatments"] = SerializeTreatments(ClinicStore.ListTreatments());
+                body["seo"] = SerializeSeo(ClinicStore.GetSeoSettings());
                 WriteJson(res, 200, body);
+                return;
+            }
+
+            // GET /api/seo
+            if (method == "GET" && route == "seo")
+            {
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["seo"] = SerializeSeo(ClinicStore.GetSeoSettings());
+                WriteJson(res, 200, body);
+                return;
+            }
+
+            // GET /robots.txt (rewritten to /api/robots)
+            if (method == "GET" && route == "robots")
+            {
+                SeoSettingsData seo = ClinicStore.GetSeoSettings();
+                string siteUrl = NormalizeSiteUrl(seo.SiteUrl);
+                string txt = seo.AllowIndexing
+                    ? "User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: " + siteUrl + "/sitemap.xml\n"
+                    : "User-agent: *\nDisallow: /\n";
+                res.StatusCode = 200;
+                res.ContentType = "text/plain; charset=utf-8";
+                res.Headers["Cache-Control"] = "public, max-age=300";
+                res.Write(txt);
+                return;
+            }
+
+            // GET /sitemap.xml (rewritten to /api/sitemap)
+            if (method == "GET" && route == "sitemap")
+            {
+                SeoSettingsData seo = ClinicStore.GetSeoSettings();
+                string siteUrl = NormalizeSiteUrl(seo.SiteUrl);
+                string lastmod = DateTime.UtcNow.ToString("yyyy-MM-dd");
+                if (!string.IsNullOrEmpty(seo.UpdatedAt) && seo.UpdatedAt.Length >= 10)
+                {
+                    lastmod = seo.UpdatedAt.Substring(0, 10);
+                }
+                string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+                    + "  <url>\n"
+                    + "    <loc>" + EscapeXml(siteUrl) + "/</loc>\n"
+                    + "    <lastmod>" + EscapeXml(lastmod) + "</lastmod>\n"
+                    + "    <changefreq>weekly</changefreq>\n"
+                    + "    <priority>1.0</priority>\n"
+                    + "  </url>\n"
+                    + "</urlset>";
+                res.StatusCode = 200;
+                res.ContentType = "application/xml; charset=utf-8";
+                res.Headers["Cache-Control"] = "public, max-age=300";
+                res.Write(xml);
                 return;
             }
 
@@ -935,6 +986,70 @@ public class ClinicApiHandler : IHttpHandler
                 return;
             }
 
+            // GET /api/doctor/seo
+            if (method == "GET" && route == "doctor/seo")
+            {
+                if (!RequireAdmin(req, res))
+                {
+                    return;
+                }
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["seo"] = SerializeSeo(ClinicStore.GetSeoSettings());
+                WriteJson(res, 200, body);
+                return;
+            }
+
+            // PUT /api/doctor/seo or POST /api/doctor/seo/update
+            if ((method == "PUT" && route == "doctor/seo") ||
+                (method == "POST" && route == "doctor/seo/update"))
+            {
+                if (!RequireAdmin(req, res))
+                {
+                    return;
+                }
+                Dictionary<string, object> input = ReadJsonBody(req);
+                string metaTitle = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "metaTitle"), 120);
+                string metaDescription = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "metaDescription"), 320);
+                string keywords = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "keywords"), 500);
+                string siteUrl = NormalizeSiteUrl(ClinicSecurity.GetDictString(input, "siteUrl"));
+                string ogImageUrl = SanitizeSafeUrl(ClinicSecurity.GetDictString(input, "ogImageUrl"), 300);
+                string verification = SanitizeVerificationCode(ClinicSecurity.GetDictString(input, "googleVerificationCode"));
+                bool allowIndexing = true;
+                object rawAllow;
+                if (input != null && input.TryGetValue("allowIndexing", out rawAllow) && rawAllow != null)
+                {
+                    string rawStr = rawAllow.ToString().Trim().ToLowerInvariant();
+                    if (rawStr == "false" || rawStr == "0") allowIndexing = false;
+                }
+                string schemaCity = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "schemaCity"), 60);
+                string schemaDistrict = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "schemaDistrict"), 60);
+                string schemaPostal = ClinicSecurity.TrimCap(ClinicSecurity.GetDictString(input, "schemaPostalCode"), 16);
+
+                if (metaTitle.Length < 10 || metaDescription.Length < 30)
+                {
+                    WriteError(res, 400, "SEO başlığı (en az 10 karakter) ve meta açıklama (en az 30 karakter) zorunludur.");
+                    return;
+                }
+
+                SeoSettingsData next = new SeoSettingsData();
+                next.MetaTitle = metaTitle;
+                next.MetaDescription = metaDescription;
+                next.Keywords = keywords;
+                next.SiteUrl = siteUrl;
+                next.OgImageUrl = ogImageUrl;
+                next.GoogleVerificationCode = verification;
+                next.AllowIndexing = allowIndexing;
+                next.SchemaCity = string.IsNullOrEmpty(schemaCity) ? "İstanbul" : schemaCity;
+                next.SchemaDistrict = string.IsNullOrEmpty(schemaDistrict) ? "Beşiktaş" : schemaDistrict;
+                next.SchemaPostalCode = schemaPostal;
+
+                SeoSettingsData updated = ClinicStore.UpdateSeoSettings(next);
+                Dictionary<string, object> body = new Dictionary<string, object>();
+                body["seo"] = SerializeSeo(updated);
+                WriteJson(res, 200, body);
+                return;
+            }
+
             // GET /api/doctor/users
             if (method == "GET" && route == "doctor/users")
             {
@@ -1289,6 +1404,72 @@ public class ClinicApiHandler : IHttpHandler
             list.Add(SerializeTreatment(rows[i]));
         }
         return list;
+    }
+
+    private static Dictionary<string, object> SerializeSeo(SeoSettingsData s)
+    {
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        d["metaTitle"] = s.MetaTitle ?? "";
+        d["metaDescription"] = s.MetaDescription ?? "";
+        d["keywords"] = s.Keywords ?? "";
+        d["siteUrl"] = string.IsNullOrEmpty(s.SiteUrl) ? "https://drmuzafferaslan.com" : s.SiteUrl;
+        d["ogImageUrl"] = s.OgImageUrl ?? "";
+        d["googleVerificationCode"] = s.GoogleVerificationCode ?? "";
+        d["allowIndexing"] = s.AllowIndexing;
+        d["schemaCity"] = string.IsNullOrEmpty(s.SchemaCity) ? "İstanbul" : s.SchemaCity;
+        d["schemaDistrict"] = string.IsNullOrEmpty(s.SchemaDistrict) ? "Beşiktaş" : s.SchemaDistrict;
+        d["schemaPostalCode"] = s.SchemaPostalCode ?? "";
+        d["updatedAt"] = s.UpdatedAt ?? "";
+        return d;
+    }
+
+    private static string NormalizeSiteUrl(string raw)
+    {
+        string value = ClinicSecurity.TrimCap(raw, 200).TrimEnd('/');
+        if (string.IsNullOrEmpty(value)) return "https://drmuzafferaslan.com";
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+        return "https://" + value;
+    }
+
+    private static string SanitizeSafeUrl(string raw, int maxLen)
+    {
+        string value = ClinicSecurity.TrimCap(raw, maxLen);
+        if (string.IsNullOrEmpty(value)) return "";
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("/", StringComparison.Ordinal))
+        {
+            return value;
+        }
+        return "";
+    }
+
+    private static string SanitizeVerificationCode(string raw)
+    {
+        string value = (raw ?? "").Trim();
+        if (string.IsNullOrEmpty(value)) return "";
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(
+            value,
+            "content=[\"']([^\"']+)[\"']",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        );
+        if (m.Success) value = m.Groups[1].Value;
+        value = value.Replace("<", "").Replace(">", "").Replace("\"", "").Replace("'", "").Replace("`", "");
+        return ClinicSecurity.TrimCap(value, 160);
+    }
+
+    private static string EscapeXml(string value)
+    {
+        return (value ?? "")
+            .Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;")
+            .Replace("\"", "&quot;")
+            .Replace("'", "&apos;");
     }
 
     private static Dictionary<string, object> SerializeProfile(DoctorProfileData p)

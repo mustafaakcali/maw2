@@ -195,6 +195,7 @@ export interface TranslationPack {
     treatmentAdded: string;
     treatmentValidationError: string;
     treatmentSaveError: string;
+    seoTab: string;
   };
   doctorAuth: {
     title: string;
@@ -506,6 +507,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatmentAdded: 'Yeni tedavi eklendi ve siteye yansıtıldı.',
       treatmentValidationError: 'Lütfen en az 2 karakterlik başlık ve en az 5 karakterlik açıklama girin.',
       treatmentSaveError: 'Tedavi kaydedilemedi.',
+      seoTab: 'SEO & Google',
     },
     doctorAuth: {
       title: 'Hekim Girişi & Panel Erişimi',
@@ -846,6 +848,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatmentAdded: 'New treatment added.',
       treatmentValidationError: 'Please enter a title (min 2 chars) and description (min 5 chars).',
       treatmentSaveError: 'Unable to save treatment.',
+      seoTab: 'SEO & Google',
     },
     doctorAuth: {
       title: 'Doctor Sign-In & Portal Access',
@@ -1186,6 +1189,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatmentAdded: 'Neue Leistung hinzugefügt.',
       treatmentValidationError: 'Bitte Titel (mind. 2 Zeichen) und Beschreibung (mind. 5 Zeichen) eingeben.',
       treatmentSaveError: 'Leistung konnte nicht gespeichert werden.',
+      seoTab: 'SEO & Google',
     },
     doctorAuth: {
       title: 'Arzt-Login & Portalzugang',
@@ -1519,6 +1523,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       treatmentAdded: 'تمت إضافة العلاج الجديد.',
       treatmentValidationError: 'يرجى إدخال عنوان (حرفان على الأقل) ووصف (5 أحرف على الأقل).',
       treatmentSaveError: 'تعذر حفظ العلاج.',
+      seoTab: 'SEO وجوجل',
     },
     doctorAuth: {
       title: 'دخول الطبيب والوصول للوحة التحكم',
