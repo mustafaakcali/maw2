@@ -130,8 +130,11 @@ public class ClinicApiHandler : IHttpHandler
                 string txt = seo.AllowIndexing
                     ? "User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: " + siteUrl + "/sitemap.xml\n"
                     : "User-agent: *\nDisallow: /\n";
+                res.Clear();
                 res.StatusCode = 200;
-                res.ContentType = "text/plain; charset=utf-8";
+                res.ContentType = "text/plain";
+                res.ContentEncoding = Encoding.UTF8;
+                res.Charset = "utf-8";
                 res.Headers["Cache-Control"] = "public, max-age=300";
                 res.Write(txt);
                 return;
@@ -156,8 +159,11 @@ public class ClinicApiHandler : IHttpHandler
                     + "    <priority>1.0</priority>\n"
                     + "  </url>\n"
                     + "</urlset>";
+                res.Clear();
                 res.StatusCode = 200;
-                res.ContentType = "application/xml; charset=utf-8";
+                res.ContentType = "application/xml";
+                res.ContentEncoding = Encoding.UTF8;
+                res.Charset = "utf-8";
                 res.Headers["Cache-Control"] = "public, max-age=300";
                 res.Write(xml);
                 return;
