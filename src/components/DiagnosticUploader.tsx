@@ -263,13 +263,13 @@ export function DiagnosticUploader({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="flex flex-col gap-3">
         <div>
           <h4 className="text-sm font-semibold text-slate-900">{t.uploader.title}</h4>
           <p className="text-xs text-slate-500 mt-0.5">{t.uploader.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
           {(['panoramic_xray', 'dental_photo', 'medical_report'] as ScanCategory[]).map((cat) => (
             <button
               key={cat}
